@@ -2149,6 +2149,74 @@ body::after {
   border-top: 1px solid var(--border-hairline);
 }
 
+/* Artwork link pill (Instagram / YouTube) & device photo uploader */
+.artwork-link-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px -6px rgba(31, 18, 24, 0.28);
+  color: var(--accent-burgundy);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.artwork-link-pill:hover {
+  transform: translateY(-1px);
+  background: #ffffff;
+}
+
+.upload-drop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(122, 33, 59, 0.28);
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--accent-burgundy);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.upload-drop-btn:hover {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(122, 33, 59, 0.5);
+}
+
+.upload-preview-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+
+.upload-preview-box img {
+  width: 72px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
 @media (max-width: 900px) {
   .hero-banner,
   .swipe-layout,

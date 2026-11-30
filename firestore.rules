@@ -40,7 +40,8 @@ rules_version = '2';
 //   - createdAt: timestamp (required, recent server timestamp)
 // Fields (Custom couple date, isSystem == false):
 //   - All core fields above (except order), plus:
-//   - imageUrl: string (optional, '' or http/https URL, max 500 chars)
+//   - imageUrl: string (optional, '', http/https URL max 500 chars, or base64 image data URI max 250000 chars)
+//   - sourceUrl: string (optional, '' or http/https URL, max 500 chars)
 //   - isCustom: bool (optional, true)
 //   - isSystem: bool (required, immutable, false)
 //   - ownerUid: string (required, immutable, == request.auth.uid on create, 1..128 chars)
@@ -147,6 +148,15 @@ service cloud.firestore {
       return url is string &&
              url.size() <= 500 &&
              (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate image source (empty string, http(s) URL, or compressed base64 image data URI)
+    function isValidImageSource(val) {
+      return val is string &&
+             (val == '' ||
+              isValidUrl(val) ||
+              (val.size() <= 250000 &&
+               val.matches("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$")));
     }
 
     // Validate email format
@@ -263,8 +273,8 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
                'id', 'title', 'subtitle', 'category', 'budget', 'duration',
                'setting', 'energy', 'bestTime', 'dressCode', 'description',
-               'secretTouch', 'imageUrl', 'artTheme', 'isCustom', 'isSystem',
-               'ownerUid', 'coupleId', 'createdAt', 'updatedAt'
+               'secretTouch', 'imageUrl', 'sourceUrl', 'artTheme', 'isCustom',
+               'isSystem', 'ownerUid', 'coupleId', 'createdAt', 'updatedAt'
              ]) &&
              hasRequiredFields([
                'id', 'title', 'subtitle', 'category', 'budget', 'duration',
@@ -276,7 +286,8 @@ service cloud.firestore {
              isValidString(data.ownerUid, 1, 128) &&
              (!isCreate || data.ownerUid == request.auth.uid) &&
              (!('coupleId' in data) || data.coupleId == null || isValidCoupleId(data.coupleId)) &&
-             (!('imageUrl' in data) || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
+             (!('imageUrl' in data) || isValidImageSource(data.imageUrl)) &&
+             (!('sourceUrl' in data) || data.sourceUrl == '' || isValidUrl(data.sourceUrl)) &&
              (!('updatedAt' in data) || isRecent(data.updatedAt)) &&
              isValidDateCore(data, dateId);
     }

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Check, Copy, Download, Link2, LogOut, Mail, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
+import { Check, Copy, Download, ImagePlus, Link2, LogOut, Mail, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
 import { CATEGORIES } from '../data/dates';
 import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
+import { compressImageFile, extractYouTubeId, getYouTubeThumbnail, isInstagramUrl } from '../utils/mediaLinks';
 
 export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
@@ -395,6 +396,10 @@ export function CoupleSettingsModal({
 
 export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit, onClose }) {
   const isEditing = Boolean(initialDate);
+  const initialImg = initialDate?.imageUrl || '';
+  const initialSrc = initialDate?.sourceUrl || '';
+  const initialLinkField = initialSrc || (isInstagramUrl(initialImg) ? initialImg : (!initialImg.startsWith('data:') ? initialImg : ''));
+
   const [title, setTitle] = useState(initialDate?.title || '');
   const [subtitle, setSubtitle] = useState(initialDate?.subtitle || '');
   const [category, setCategory] = useState(initialDate?.category || 'romantic');
@@ -403,9 +408,30 @@ export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit,
   const [setting, setSetting] = useState(initialDate?.setting || 'out');
   const [description, setDescription] = useState(initialDate?.description || '');
   const [secretTouch, setSecretTouch] = useState(initialDate?.secretTouch || '');
-  const [imageUrl, setImageUrl] = useState(initialDate?.imageUrl || '');
+  const [uploadedPhoto, setUploadedPhoto] = useState(
+    initialImg.startsWith('data:') ? initialImg : ''
+  );
+  const [mediaLink, setMediaLink] = useState(initialLinkField);
+  const [uploadError, setUploadError] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiHint, setAiHint] = useState('');
+
+  const handlePhotoFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    setUploading(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setUploadedPhoto(compressed);
+    } catch (err) {
+      setUploadError(err?.message || 'Не удалось загрузить фото.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
 
   const handleAiFill = async () => {
     if (!title.trim() || aiLoading) return;
@@ -436,6 +462,23 @@ export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit,
     e.preventDefault();
     if (!title.trim()) return;
 
+    const cleanLink = mediaLink.trim();
+    let finalImageUrl = uploadedPhoto || '';
+    let finalSourceUrl = '';
+
+    if (cleanLink) {
+      if (isInstagramUrl(cleanLink)) {
+        finalSourceUrl = cleanLink;
+      } else if (extractYouTubeId(cleanLink)) {
+        finalSourceUrl = cleanLink;
+        if (!finalImageUrl) finalImageUrl = getYouTubeThumbnail(cleanLink);
+      } else if (!finalImageUrl) {
+        finalImageUrl = cleanLink;
+      } else {
+        finalSourceUrl = cleanLink;
+      }
+    }
+
     const payload = {
       title: title.trim(),
       subtitle: subtitle.trim() || 'Ваша особенная идея для двоих',
@@ -450,7 +493,8 @@ export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit,
         description.trim() ||
         'Своя авторская идея свидания, добавленная специально в вашу личную подборку.',
       secretTouch: secretTouch.trim(),
-      imageUrl: imageUrl.trim(),
+      imageUrl: finalImageUrl,
+      sourceUrl: finalSourceUrl,
     };
 
     if (isEditing && onSaveEdit) {
@@ -571,13 +615,52 @@ export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit,
             />
           </div>
           <div className="field-group">
-            <label>Ссылка на фото места (необязательно)</label>
+            <label>Фото / скриншот места (с телефона или ПК)</label>
+            {uploadedPhoto ? (
+              <div className="upload-preview-box">
+                <img src={uploadedPhoto} alt="Превью места" />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => setUploadedPhoto('')}
+                >
+                  <X size={13} />
+                  Убрать фото
+                </button>
+              </div>
+            ) : (
+              <label className="upload-drop-btn">
+                <ImagePlus size={16} />
+                <span>{uploading ? 'Сжимаем фото...' : 'Загрузить фото или скриншот из Reels'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={handlePhotoFile}
+                />
+              </label>
+            )}
+            {uploadError && <div className="form-error-pill" style={{ marginTop: 6 }}>{uploadError}</div>}
+          </div>
+
+          <div className="field-group">
+            <label>Ссылка на Instagram Reels, YouTube или картинку (необязательно)</label>
             <input
               className="field-input"
-              placeholder="https://..."
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="https://www.instagram.com/reel/... или https://..."
+              value={mediaLink}
+              onChange={(e) => setMediaLink(e.target.value)}
             />
+            {isInstagramUrl(mediaLink) && (
+              <div className="ai-hint-text" style={{ color: 'var(--accent-burgundy)' }}>
+                Instagram распознан: на карточке появится кнопка «Открыть в Instagram ↗». Чтобы была и обложка — загрузи скриншот выше.
+              </div>
+            )}
+            {!isInstagramUrl(mediaLink) && extractYouTubeId(mediaLink) && (
+              <div className="ai-hint-text">
+                YouTube распознан: обложка подтянется автоматически + добавится кнопка перехода!
+              </div>
+            )}
           </div>
           <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
             {isEditing ? 'Сохранить изменения' : 'Добавить в нашу подборку'}

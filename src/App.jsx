@@ -849,7 +849,11 @@ export default function App() {
                 const isLoved = activeLikesMap[item.id] === 'yes' || activeLikesMap[item.id] === 'super';
                 return (
                   <article className="catalog-card" key={item.id}>
-                    <DateArtwork theme={item.artTheme} imageUrl={item.imageUrl} />
+                    <DateArtwork
+                      theme={item.artTheme}
+                      imageUrl={item.imageUrl}
+                      sourceUrl={item.sourceUrl}
+                    />
                     <div className="catalog-card-body">
                       <div className="card-meta-row">
                         <span className="meta-pill accent">
@@ -957,7 +961,11 @@ export default function App() {
               <div className="catalog-grid">
                 {matches.map((item) => (
                   <article className="catalog-card" key={item.id}>
-                    <DateArtwork theme={item.artTheme} imageUrl={item.imageUrl} />
+                    <DateArtwork
+                      theme={item.artTheme}
+                      imageUrl={item.imageUrl}
+                      sourceUrl={item.sourceUrl}
+                    />
                     <div className="catalog-card-body">
                       <div className="card-meta-row">
                         <span className={`match-badge ${item.anySuper ? 'super' : ''}`}>
@@ -1079,6 +1087,7 @@ export default function App() {
                   description,
                   secretTouch,
                   imageUrl,
+                  sourceUrl,
                 } = updated;
                 updateDateInFirestore(updated.id, {
                   title,
@@ -1093,6 +1102,7 @@ export default function App() {
                   description,
                   secretTouch,
                   imageUrl,
+                  sourceUrl,
                 }).catch(() => {});
               } else {
                 setCustomDates((prev) =>
@@ -1112,6 +1122,7 @@ export default function App() {
                   description: updated.description,
                   secretTouch: updated.secretTouch,
                   imageUrl: updated.imageUrl,
+                  sourceUrl: updated.sourceUrl,
                 },
               };
               setDateOverrides(nextOverrides);

@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { resolveCardMedia } from '../utils/mediaLinks';
 
 const PALETTES = {
   'sunset-picnic': { bg1: '#F7D4BC', bg2: '#D8826B', ink: '#3B1D1E', accent: '#FCEAD8' },
@@ -20,12 +22,40 @@ const PALETTES = {
   'custom-spark': { bg1: '#F2DCD6', bg2: '#B96B6B', ink: '#2D171C', accent: '#FFF6EF' },
 };
 
-export default function DateArtwork({ theme = 'custom-spark', imageUrl, className = '' }) {
-  if (imageUrl) {
+export default function DateArtwork({ theme = 'custom-spark', imageUrl, sourceUrl, className = '' }) {
+  const { displayImageUrl, linkUrl, linkLabel } = resolveCardMedia(imageUrl, sourceUrl);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [displayImageUrl]);
+
+  const linkPill = linkUrl ? (
+    <a
+      href={linkUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="artwork-link-pill"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <span>{linkLabel}</span>
+      <ExternalLink size={12} />
+    </a>
+  ) : null;
+
+  if (displayImageUrl && !imgError) {
     return (
       <div className={`artwork-frame ${className}`}>
-        <img src={imageUrl} alt="" className="artwork-photo" loading="lazy" />
+        <img
+          src={displayImageUrl}
+          alt=""
+          className="artwork-photo"
+          loading="lazy"
+          onError={() => setImgError(true)}
+        />
         <div className="artwork-scrim" />
+        {linkPill}
       </div>
     );
   }
@@ -34,8 +64,8 @@ export default function DateArtwork({ theme = 'custom-spark', imageUrl, classNam
   const gradId = `grad-${theme}`;
 
   return (
-    <div className={`artwork-frame ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 400 260" className="artwork-svg" preserveAspectRatio="xMidYMid slice">
+    <div className={`artwork-frame ${className}`}>
+      <svg viewBox="0 0 400 260" className="artwork-svg" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={p.bg1} />
@@ -248,6 +278,7 @@ export default function DateArtwork({ theme = 'custom-spark', imageUrl, classNam
           </g>
         )}
       </svg>
+      {linkPill}
     </div>
   );
 }

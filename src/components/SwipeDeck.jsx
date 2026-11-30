@@ -186,7 +186,11 @@ export default function SwipeDeck({
             <div className="deck-container">
               {nextCard && (
                 <div className="swipe-card under-card" key={nextCard.id}>
-                  <DateArtwork theme={nextCard.artTheme} imageUrl={nextCard.imageUrl} />
+                  <DateArtwork
+                    theme={nextCard.artTheme}
+                    imageUrl={nextCard.imageUrl}
+                    sourceUrl={nextCard.sourceUrl}
+                  />
                   <div className="card-body">
                     <div className="card-meta-row">
                       <span className="meta-pill accent">{getCategoryLabel(nextCard.category)}</span>
@@ -216,7 +220,11 @@ export default function SwipeDeck({
                     <div className="stamp-badge stamp-super">ОЧЕНЬ ★</div>
                   )}
 
-                  <DateArtwork theme={topCard.artTheme} imageUrl={topCard.imageUrl} />
+                  <DateArtwork
+                    theme={topCard.artTheme}
+                    imageUrl={topCard.imageUrl}
+                    sourceUrl={topCard.sourceUrl}
+                  />
                   <div className="card-body">
                     <div className="card-meta-row">
                       <span className="meta-pill accent">{getCategoryLabel(topCard.category)}</span>
