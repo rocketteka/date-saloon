@@ -477,9 +477,9 @@ export default function OnboardingWizard({
                 <div className="chip-group">
                   {[
                     ['any', 'Любой'],
-                    ['1', '₽ · Лёгкий'],
-                    ['2', '₽₽ · Средний'],
-                    ['3', '₽₽₽ · Особый'],
+                    ['1', 'Лёгкий'],
+                    ['2', 'Средний'],
+                    ['3', 'Особый'],
                   ].map(([val, lbl]) => (
                     <button
                       key={val}

@@ -361,9 +361,9 @@ export function AddDateModal({ onAdd, onClose }) {
             <div className="field-group">
               <label>Бюджет</label>
               <select className="field-select" value={budget} onChange={(e) => setBudget(e.target.value)}>
-                <option value={1}>₽ · Недорого</option>
-                <option value={2}>₽₽ · Средний</option>
-                <option value={3}>₽₽₽ · Особый повод</option>
+                <option value={1}>Лёгкий · Недорого</option>
+                <option value={2}>Средний</option>
+                <option value={3}>Особый повод</option>
               </select>
             </div>
           </div>
@@ -481,9 +481,9 @@ export function QuickQuizModal({ onApply, onClose }) {
           <div className="chip-group">
             {[
               ['any', 'Любой'],
-              ['1', '₽ · До минимума'],
-              ['2', '₽₽ · Средний'],
-              ['3', '₽₽₽ · Особый вечер'],
+              ['1', 'До минимума'],
+              ['2', 'Средний'],
+              ['3', 'Особый вечер'],
             ].map(([val, lbl]) => (
               <button
                 key={val}

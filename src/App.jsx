@@ -673,9 +673,9 @@ export default function App() {
             <div className="chip-group">
               {[
                 ['any', 'Любой бюджет'],
-                ['1', '₽'],
-                ['2', '₽₽'],
-                ['3', '₽₽₽'],
+                ['1', 'Лёгкий'],
+                ['2', 'Средний'],
+                ['3', 'Особый'],
               ].map(([val, label]) => (
                 <button
                   key={val}

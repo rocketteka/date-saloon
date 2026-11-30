@@ -8,15 +8,15 @@ export const CATEGORIES = [
 ];
 
 export const BUDGET_LABELS = {
-  1: '₽ · Недорого',
-  2: '₽₽ · Средний чек',
-  3: '₽₽₽ · Особый повод',
+  1: 'Лёгкий · Недорого',
+  2: 'Средний чек',
+  3: 'Особый повод',
 };
 
 export const BUDGET_SYMBOLS = {
-  1: '₽',
-  2: '₽₽',
-  3: '₽₽₽',
+  1: 'Лёгкий',
+  2: 'Средний',
+  3: 'Особый',
 };
 
 export const INITIAL_DATES = [
