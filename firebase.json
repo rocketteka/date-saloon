@@ -1,0 +1,21 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Asyla",
+        "supportEmail": "rocket.teka@gmail.com",
+        "authorizedRedirectUris": [
+          "https://asyla-date-saloon.firebaseapp.com/__/auth/handler",
+          "https://rocketteka.github.io/date-saloon",
+          "http://localhost:5173"
+        ]
+      }
+    }
+  }
+}

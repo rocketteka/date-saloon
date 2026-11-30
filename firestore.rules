@@ -1,0 +1,316 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, == userId, max 128 chars)
+//   - email: string (required, immutable, valid email, max 254 chars)
+//   - activeCoupleId: string (required, 1..64 chars)
+//   - defaultCategory: string (required, enum: 'all'|'romantic'|'food'|'art'|'adventure'|'home')
+//   - defaultBudget: string (required, enum: 'any'|'1'|'2'|'3')
+//   - config: map (required, partner1Name/partner2Name/city/secretBonus/secretMessage)
+//   - onboardingDone: bool (required)
+//   - updatedAt: timestamp (required, recent server timestamp)
+//
+// Collection: dates
+// Document ID: {dateId} (1..64 chars)
+// Fields (System seed date, isSystem == true):
+//   - id: string (required, == dateId, 1..64 chars)
+//   - title: string (required, 1..150 chars)
+//   - subtitle: string (required, 1..200 chars)
+//   - category: string (required, enum: 'romantic'|'food'|'art'|'adventure'|'home')
+//   - budget: int (required, 1 | 2 | 3)
+//   - duration: string (required, 1..40 chars)
+//   - setting: string (required, 'in' | 'out')
+//   - energy: string (required, 'chill' | 'active')
+//   - bestTime: string (required, 1..100 chars)
+//   - dressCode: string (required, 1..120 chars)
+//   - description: string (required, 1..1000 chars)
+//   - secretTouch: string (optional, 0..500 chars)
+//   - artTheme: string (required, 1..50 chars)
+//   - isSystem: bool (required, true)
+//   - order: int (required, 0..1000)
+//   - createdAt: timestamp (required, recent server timestamp)
+// Fields (Custom couple date, isSystem == false):
+//   - All core fields above (except order), plus:
+//   - imageUrl: string (optional, '' or http/https URL, max 500 chars)
+//   - isCustom: bool (optional, true)
+//   - isSystem: bool (required, false)
+//   - ownerUid: string (required, == request.auth.uid, max 128 chars)
+//   - coupleId: string | null (optional, 1..64 chars if non-null)
+//   - createdAt: timestamp (required, recent server timestamp)
+//
+// Collection: couples
+// Document ID: {coupleId} (1..64 chars)
+// Fields:
+//   - ownerUid: string (required, immutable, == creator's UID, max 128 chars)
+//   - ownerEmail: string (optional, immutable, valid email, max 254 chars)
+//   - config: map (required, partner1Name/partner2Name/city/secretBonus/secretMessage)
+//   - votesP1: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
+//   - votesP2: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
+//   - activeTurn: int (optional, 1 | 2)
+//   - playMode: string (optional, 'same-device' | 'link-share')
+//   - updatedAt: timestamp (required, recent server timestamp)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (includes anonymous guests)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the user is signed in with a non-anonymous account (Email/Google)
+    function isSignedInUser() {
+      return isAuthenticated() &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if signed-in non-anonymous user owns the resource
+    function isSignedInOwner(userId) {
+      return isSignedInUser() && isOwner(userId);
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields did not change on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string value and length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate URL format (must start with https:// or http://)
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 500 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate timestamp is recent (within the last 5 minutes, up to request.time)
+    function isRecent(time) {
+      return time is timestamp &&
+             time > request.time - duration.value(5, 'm') &&
+             time <= request.time;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidConfig(cfg) {
+      return cfg is map &&
+             cfg.keys().hasOnly(['partner1Name', 'partner2Name', 'city', 'secretBonus', 'secretMessage']) &&
+             cfg.keys().hasAll(['partner1Name', 'partner2Name', 'secretBonus', 'secretMessage']) &&
+             isValidString(cfg.partner1Name, 1, 50) &&
+             isValidString(cfg.partner2Name, 1, 50) &&
+             (!('city' in cfg) || isValidString(cfg.city, 0, 80)) &&
+             isValidString(cfg.secretBonus, 1, 150) &&
+             isValidString(cfg.secretMessage, 1, 1000);
+    }
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'email', 'activeCoupleId', 'defaultCategory',
+               'defaultBudget', 'config', 'onboardingDone', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'email', 'activeCoupleId', 'defaultCategory',
+               'defaultBudget', 'config', 'onboardingDone', 'updatedAt'
+             ]) &&
+             isValidString(data.uid, 1, 128) && data.uid == userId &&
+             isValidEmail(data.email) &&
+             isValidString(data.activeCoupleId, 1, 64) &&
+             data.defaultCategory in ['all', 'romantic', 'food', 'art', 'adventure', 'home'] &&
+             data.defaultBudget in ['any', '1', '2', '3'] &&
+             isValidConfig(data.config) &&
+             data.onboardingDone is bool &&
+             isRecent(data.updatedAt);
+    }
+
+    function isValidDateCore(data, dateId) {
+      return isValidString(data.id, 1, 64) && data.id == dateId &&
+             isValidString(data.title, 1, 150) &&
+             isValidString(data.subtitle, 1, 200) &&
+             data.category in ['romantic', 'food', 'art', 'adventure', 'home'] &&
+             data.budget is int && data.budget in [1, 2, 3] &&
+             isValidString(data.duration, 1, 40) &&
+             data.setting in ['in', 'out'] &&
+             data.energy in ['chill', 'active'] &&
+             isValidString(data.bestTime, 1, 100) &&
+             isValidString(data.dressCode, 1, 120) &&
+             isValidString(data.description, 1, 1000) &&
+             (!('secretTouch' in data) || isValidString(data.secretTouch, 0, 500)) &&
+             isValidString(data.artTheme, 1, 50) &&
+             isRecent(data.createdAt);
+    }
+
+    function isValidSystemDate(data, dateId) {
+      return hasOnlyAllowedFields([
+               'id', 'title', 'subtitle', 'category', 'budget', 'duration',
+               'setting', 'energy', 'bestTime', 'dressCode', 'description',
+               'secretTouch', 'artTheme', 'isSystem', 'order', 'createdAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'title', 'subtitle', 'category', 'budget', 'duration',
+               'setting', 'energy', 'bestTime', 'dressCode', 'description',
+               'artTheme', 'isSystem', 'order', 'createdAt'
+             ]) &&
+             data.isSystem == true &&
+             data.order is int && data.order >= 0 && data.order <= 1000 &&
+             isValidDateCore(data, dateId);
+    }
+
+    function isValidCustomDate(data, dateId) {
+      return hasOnlyAllowedFields([
+               'id', 'title', 'subtitle', 'category', 'budget', 'duration',
+               'setting', 'energy', 'bestTime', 'dressCode', 'description',
+               'secretTouch', 'imageUrl', 'artTheme', 'isCustom', 'isSystem',
+               'ownerUid', 'coupleId', 'createdAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'title', 'subtitle', 'category', 'budget', 'duration',
+               'setting', 'energy', 'bestTime', 'dressCode', 'description',
+               'artTheme', 'isSystem', 'ownerUid', 'createdAt'
+             ]) &&
+             data.isSystem == false &&
+             (!('isCustom' in data) || data.isCustom == true) &&
+             isValidString(data.ownerUid, 1, 128) && data.ownerUid == request.auth.uid &&
+             (!('coupleId' in data) || data.coupleId == null || isValidString(data.coupleId, 1, 64)) &&
+             (!('imageUrl' in data) || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
+             isValidDateCore(data, dateId);
+    }
+
+    function isValidVotesMap(votes) {
+      return votes is map &&
+             votes.size() <= 300 &&
+             votes.values().hasOnly(['yes', 'no', 'super']);
+    }
+
+    function isValidCouple(data) {
+      return hasOnlyAllowedFields([
+               'ownerUid', 'ownerEmail', 'config', 'votesP1',
+               'votesP2', 'activeTurn', 'playMode', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['ownerUid', 'config', 'updatedAt']) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             (!('ownerEmail' in data) || isValidEmail(data.ownerEmail)) &&
+             isValidConfig(data.config) &&
+             (!('votesP1' in data) || isValidVotesMap(data.votesP1)) &&
+             (!('votesP2' in data) || isValidVotesMap(data.votesP2)) &&
+             (!('activeTurn' in data) || (data.activeTurn is int && data.activeTurn in [1, 2])) &&
+             (!('playMode' in data) || data.playMode in ['same-device', 'link-share']) &&
+             isRecent(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private user profiles (owner-only, non-anonymous)
+    match /users/{userId} {
+      allow read: if isSignedInOwner(userId);
+      allow create: if isSignedInOwner(userId) &&
+                       uidUnchanged() &&
+                       isValidUser(request.resource.data, userId);
+      allow update: if isSignedInOwner(userId) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['uid', 'email']) &&
+                       isValidUser(request.resource.data, userId);
+      allow delete: if false;
+    }
+
+    // Date catalog (system seed items + user-created custom dates)
+    match /dates/{dateId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isSignedInUser() &&
+                       (
+                         (!exists(/databases/$(database)/documents/dates/$(dateId)) &&
+                          isValidSystemDate(request.resource.data, dateId)) ||
+                         isValidCustomDate(request.resource.data, dateId)
+                       );
+
+      allow update: if false;
+
+      allow delete: if isSignedInUser() &&
+                       resource.data.isSystem == false &&
+                       resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Shared couple session state (votes, config, turn)
+    match /couples/{coupleId} {
+      // Single-doc get allowed for any authenticated user (including anonymous #c=<coupleId> guests);
+      // collection listing restricted to the couple's owner to prevent email/config enumeration.
+      allow get: if isAuthenticated();
+      allow list: if isSignedInUser() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isSignedInUser() &&
+                       coupleId.size() >= 1 && coupleId.size() <= 64 &&
+                       request.resource.data.ownerUid == request.auth.uid &&
+                       isValidCouple(request.resource.data);
+
+      allow update: if isValidCouple(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['ownerUid', 'ownerEmail']) &&
+                       (
+                         (isSignedInUser() && resource.data.ownerUid == request.auth.uid) ||
+                         (isAuthenticated() &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votesP2', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+  }
+}
