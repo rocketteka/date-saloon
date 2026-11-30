@@ -26,6 +26,7 @@ import {
   loginWithGooglePopup,
   registerWithGmail,
 } from '../services/firebaseDb';
+import LoveBoardingPass from './LoveBoardingPass';
 
 const TOTAL_STEPS = 6;
 
@@ -391,21 +392,21 @@ export default function OnboardingWizard({
         )}
 
         {step === 2 && (
-          <div key="step-2" className="ob-slide">
+          <div key="step-2" className="ob-slide ob-slide-wide">
             <div className="ob-hero-icon">
               <Sparkles size={28} />
             </div>
             <h1 className="ob-title">Как вас зовут?</h1>
             <p className="ob-subtitle">
-              Эти имена появятся на ваших карточках свиданий и в приглашении-билете.
+              Эти имена и город сразу подставятся в ваш посадочный талон.
             </p>
 
-            <div className="ob-glass-box">
+            <div className="ob-glass-box ob-form-narrow">
               <div className="field-group">
                 <label>Твоё имя</label>
                 <input
                   className="field-input ob-input-lg"
-                  placeholder="Например: Кирилл"
+                  placeholder="Например: Kuanysh"
                   value={partner1Name}
                   onChange={(e) => setPartner1Name(e.target.value)}
                 />
@@ -414,19 +415,19 @@ export default function OnboardingWizard({
                 <label>Имя девушки</label>
                 <input
                   className="field-input ob-input-lg"
-                  placeholder="Например: Алина"
+                  placeholder="Например: Asyla"
                   value={partner2Name}
                   onChange={(e) => setPartner2Name(e.target.value)}
                 />
               </div>
               <div className="field-group" style={{ marginBottom: 0 }}>
-                <label>Город или район (необязательно)</label>
+                <label>Город вылета</label>
                 <div className="input-with-icon">
                   <MapPin size={16} className="input-icon-left" />
                   <input
                     className="field-input ob-input-lg"
                     style={{ paddingLeft: 40 }}
-                    placeholder="Например: Алматы"
+                    placeholder="Например: Астана"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                   />
@@ -434,12 +435,12 @@ export default function OnboardingWizard({
               </div>
             </div>
 
-            <div className="couple-preview-pill" style={{ marginTop: 14 }}>
-              <span>В билете:</span>
-              <strong>
-                {partner1Name.trim() || 'Я'} ♥ {partner2Name.trim() || 'Ты'}
-                {city.trim() ? ` · ${city.trim()}` : ''}
-              </strong>
+            <div className="bp-preview-wrap">
+              <LoveBoardingPass
+                partner1Name={partner1Name}
+                partner2Name={partner2Name}
+                city={city}
+              />
             </div>
           </div>
         )}
