@@ -193,14 +193,14 @@ export default function RouletteAndScratch({
                     x="150"
                     y="150"
                     fill="#FFFFFF"
-                    fontSize="9.8"
+                    fontSize="9.2"
                     fontWeight="700"
                     fontFamily="Manrope, sans-serif"
                     textAnchor="start"
                     style={{ textShadow: '0 1px 2px rgba(40, 10, 20, 0.32)' }}
-                    transform={`rotate(${midAngle} 150 150) translate(36, 3.5)`}
+                    transform={`rotate(${midAngle} 150 150) translate(33, 3.5)`}
                   >
-                    {item.title.length > 17 ? `${item.title.slice(0, 16)}…` : item.title}
+                    {item.title.length > 15 ? `${item.title.slice(0, 14)}…` : item.title}
                   </text>
                 </g>
               );
