@@ -283,16 +283,17 @@ export function CoupleSettingsModal({
   );
 }
 
-export function AddDateModal({ city = '', onAdd, onClose }) {
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [category, setCategory] = useState('romantic');
-  const [budget, setBudget] = useState(2);
-  const [duration, setDuration] = useState('2 ч');
-  const [setting, setSetting] = useState('out');
-  const [description, setDescription] = useState('');
-  const [secretTouch, setSecretTouch] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+export function AddDateModal({ city = '', initialDate = null, onAdd, onSaveEdit, onClose }) {
+  const isEditing = Boolean(initialDate);
+  const [title, setTitle] = useState(initialDate?.title || '');
+  const [subtitle, setSubtitle] = useState(initialDate?.subtitle || '');
+  const [category, setCategory] = useState(initialDate?.category || 'romantic');
+  const [budget, setBudget] = useState(initialDate?.budget || 2);
+  const [duration, setDuration] = useState(initialDate?.duration || '2 ч');
+  const [setting, setSetting] = useState(initialDate?.setting || 'out');
+  const [description, setDescription] = useState(initialDate?.description || '');
+  const [secretTouch, setSecretTouch] = useState(initialDate?.secretTouch || '');
+  const [imageUrl, setImageUrl] = useState(initialDate?.imageUrl || '');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiHint, setAiHint] = useState('');
 
@@ -324,25 +325,37 @@ export function AddDateModal({ city = '', onAdd, onClose }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onAdd({
-      id: `custom-${Date.now()}`,
+
+    const payload = {
       title: title.trim(),
       subtitle: subtitle.trim() || 'Ваша особенная идея для двоих',
       category,
       budget: Number(budget),
       duration: duration.trim() || 'Вечер',
       setting,
-      energy: 'chill',
-      bestTime: 'Любое удобное время',
-      dressCode: 'На ваш вкус',
+      energy: initialDate?.energy || 'chill',
+      bestTime: initialDate?.bestTime || 'Любое удобное время',
+      dressCode: initialDate?.dressCode || 'На ваш вкус',
       description:
         description.trim() ||
         'Своя авторская идея свидания, добавленная специально в вашу личную подборку.',
       secretTouch: secretTouch.trim(),
       imageUrl: imageUrl.trim(),
-      artTheme: 'custom-spark',
-      isCustom: true,
-    });
+    };
+
+    if (isEditing && onSaveEdit) {
+      onSaveEdit({
+        ...initialDate,
+        ...payload,
+      });
+    } else {
+      onAdd({
+        id: `custom-${Date.now()}`,
+        ...payload,
+        artTheme: 'custom-spark',
+        isCustom: true,
+      });
+    }
     onClose();
   };
 
@@ -350,7 +363,7 @@ export function AddDateModal({ city = '', onAdd, onClose }) {
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Добавить свою идею</h3>
+          <h3>{isEditing ? 'Редактировать идею' : 'Добавить свою идею'}</h3>
           <button type="button" className="icon-close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -457,7 +470,7 @@ export function AddDateModal({ city = '', onAdd, onClose }) {
             />
           </div>
           <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-            Добавить в нашу подборку
+            {isEditing ? 'Сохранить изменения' : 'Добавить в нашу подборку'}
           </button>
         </form>
       </div>

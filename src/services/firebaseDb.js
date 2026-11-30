@@ -108,6 +108,18 @@ export async function addDateToFirestore(dateItem, ownerUid, coupleId) {
   });
 }
 
+export async function updateDateInFirestore(dateId, updates) {
+  if (!db || !dateId) return;
+  await setDoc(
+    doc(db, 'dates', dateId),
+    {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
 export async function deleteDateFromFirestore(dateId) {
   if (!db) return;
   await deleteDoc(doc(db, 'dates', dateId));

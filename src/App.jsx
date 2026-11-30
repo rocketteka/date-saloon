@@ -4,6 +4,7 @@ import {
   Dices,
   Heart,
   Layers,
+  Pencil,
   Plus,
   Send,
   Settings2,
@@ -43,6 +44,7 @@ import {
   subscribeAuth,
   subscribeCatalogDates,
   subscribeCoupleSession,
+  updateDateInFirestore,
 } from './services/firebaseDb';
 import DateArtwork from './components/DateArtwork';
 import SwipeDeck from './components/SwipeDeck';
@@ -76,6 +78,7 @@ export default function App() {
   const [config, setConfig] = useState(DEFAULT_CONFIG);
   const [firebaseCatalogDates, setFirebaseCatalogDates] = useState(null);
   const [customDates, setCustomDates] = useState([]);
+  const [dateOverrides, setDateOverrides] = useState({});
   const [votesP1, setVotesP1] = useState({});
   const [votesP2, setVotesP2] = useState({});
   const [history, setHistory] = useState([]);
@@ -88,6 +91,7 @@ export default function App() {
 
   // Modals & UI feedback
   const [ticketDate, setTicketDate] = useState(null);
+  const [editingDate, setEditingDate] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
@@ -192,6 +196,7 @@ export default function App() {
         if (saved.config) setConfig({ ...DEFAULT_CONFIG, ...saved.config });
         else if (acc.config) setConfig({ ...DEFAULT_CONFIG, ...acc.config });
         if (Array.isArray(saved.customDates)) setCustomDates(saved.customDates);
+        if (saved.dateOverrides) setDateOverrides(saved.dateOverrides);
         if (saved.votesP1) setVotesP1(saved.votesP1);
         if (saved.votesP2) setVotesP2(saved.votesP2);
         if (saved.activeTurn) setActiveTurn(saved.activeTurn);
@@ -223,6 +228,7 @@ export default function App() {
 
     const unsubCouple = subscribeCoupleSession(activeCoupleId, (session) => {
       if (session.config) setConfig({ ...DEFAULT_CONFIG, ...session.config });
+      if (session.dateOverrides) setDateOverrides(session.dateOverrides);
       if (session.votesP1) setVotesP1(session.votesP1);
       if (session.votesP2) setVotesP2(session.votesP2);
       if (!isSharedVisit && session.activeTurn) setActiveTurn(session.activeTurn);
@@ -242,6 +248,7 @@ export default function App() {
       {
         config,
         customDates,
+        dateOverrides,
         votesP1,
         votesP2,
         activeTurn,
@@ -249,7 +256,7 @@ export default function App() {
       },
       currentAccount.email
     );
-  }, [hydrated, isSharedVisit, currentAccount, config, customDates, votesP1, votesP2, activeTurn, playMode]);
+  }, [hydrated, isSharedVisit, currentAccount, config, customDates, dateOverrides, votesP1, votesP2, activeTurn, playMode]);
 
   const syncCouplePatch = (patch) => {
     if (isFirebaseConfigured && activeCoupleId) {
@@ -327,6 +334,7 @@ export default function App() {
     if (saved) {
       setConfig({ ...DEFAULT_CONFIG, ...(saved.config || acc.config) });
       setCustomDates(Array.isArray(saved.customDates) ? saved.customDates : []);
+      setDateOverrides(saved.dateOverrides || {});
       setVotesP1(saved.votesP1 || {});
       setVotesP2(saved.votesP2 || {});
       setActiveTurn(saved.activeTurn || 1);
@@ -357,6 +365,7 @@ export default function App() {
     setVotesP1({});
     setVotesP2({});
     setCustomDates([]);
+    setDateOverrides({});
     setHistory([]);
     setActiveTurn(1);
     setConfig(DEFAULT_CONFIG);
@@ -364,7 +373,12 @@ export default function App() {
   };
 
   const baseDates = firebaseCatalogDates || INITIAL_DATES;
-  const allDates = useMemo(() => [...customDates, ...baseDates], [customDates, baseDates]);
+  const allDates = useMemo(() => {
+    const mergedBase = baseDates.map((d) =>
+      dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d
+    );
+    return [...customDates, ...mergedBase];
+  }, [customDates, baseDates, dateOverrides]);
 
   const filteredDates = useMemo(() => {
     return allDates.filter((d) => {
@@ -767,6 +781,15 @@ export default function App() {
                           {isLoved ? 'В избранном' : 'Нравится'}
                         </button>
                         <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            title="Редактировать идею"
+                            aria-label={`Редактировать «${item.title}»`}
+                            onClick={() => setEditingDate(item)}
+                          >
+                            <Pencil size={14} />
+                          </button>
                           {item.isCustom && (
                             <button
                               type="button"
@@ -927,9 +950,10 @@ export default function App() {
         />
       )}
 
-      {showAddModal && (
+      {(showAddModal || editingDate) && (
         <AddDateModal
           city={config.city}
+          initialDate={editingDate}
           onAdd={(newItem) => {
             if (isFirebaseConfigured) {
               addDateToFirestore(newItem, currentAccount?.uid, activeCoupleId).catch(() => {});
@@ -938,7 +962,66 @@ export default function App() {
             }
             notify(`Добавлено: «${newItem.title}»`);
           }}
-          onClose={() => setShowAddModal(false)}
+          onSaveEdit={(updated) => {
+            if (updated.isCustom) {
+              if (isFirebaseConfigured) {
+                const {
+                  title,
+                  subtitle,
+                  category,
+                  budget,
+                  duration,
+                  setting,
+                  energy,
+                  bestTime,
+                  dressCode,
+                  description,
+                  secretTouch,
+                  imageUrl,
+                } = updated;
+                updateDateInFirestore(updated.id, {
+                  title,
+                  subtitle,
+                  category,
+                  budget,
+                  duration,
+                  setting,
+                  energy,
+                  bestTime,
+                  dressCode,
+                  description,
+                  secretTouch,
+                  imageUrl,
+                }).catch(() => {});
+              } else {
+                setCustomDates((prev) =>
+                  prev.map((c) => (c.id === updated.id ? updated : c))
+                );
+              }
+            } else {
+              const nextOverrides = {
+                ...dateOverrides,
+                [updated.id]: {
+                  title: updated.title,
+                  subtitle: updated.subtitle,
+                  category: updated.category,
+                  budget: updated.budget,
+                  duration: updated.duration,
+                  setting: updated.setting,
+                  description: updated.description,
+                  secretTouch: updated.secretTouch,
+                  imageUrl: updated.imageUrl,
+                },
+              };
+              setDateOverrides(nextOverrides);
+              syncCouplePatch({ dateOverrides: nextOverrides });
+            }
+            notify(`Сохранено: «${updated.title}»`);
+          }}
+          onClose={() => {
+            setShowAddModal(false);
+            setEditingDate(null);
+          }}
         />
       )}
 

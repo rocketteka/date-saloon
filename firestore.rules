@@ -41,10 +41,11 @@ rules_version = '2';
 //   - All core fields above (except order), plus:
 //   - imageUrl: string (optional, '' or http/https URL, max 500 chars)
 //   - isCustom: bool (optional, true)
-//   - isSystem: bool (required, false)
-//   - ownerUid: string (required, == request.auth.uid, max 128 chars)
+//   - isSystem: bool (required, immutable, false)
+//   - ownerUid: string (required, immutable, == request.auth.uid, max 128 chars)
 //   - coupleId: string | null (optional, 1..64 chars if non-null)
-//   - createdAt: timestamp (required, recent server timestamp)
+//   - createdAt: timestamp (required, immutable, recent server timestamp on create)
+//   - updatedAt: timestamp (optional, recent server timestamp)
 //
 // Collection: couples
 // Document ID: {coupleId} (1..64 chars)
@@ -54,6 +55,7 @@ rules_version = '2';
 //   - config: map (required, partner1Name/partner2Name/city/secretBonus/secretMessage)
 //   - votesP1: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
 //   - votesP2: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
+//   - dateOverrides: map (optional, max 100 entries, per-couple overrides for system dates)
 //   - activeTurn: int (optional, 1 | 2)
 //   - playMode: string (optional, 'same-device' | 'link-share')
 //   - updatedAt: timestamp (required, recent server timestamp)
@@ -194,7 +196,7 @@ service cloud.firestore {
              isValidString(data.description, 1, 1000) &&
              (!('secretTouch' in data) || isValidString(data.secretTouch, 0, 500)) &&
              isValidString(data.artTheme, 1, 50) &&
-             isRecent(data.createdAt);
+             data.createdAt is timestamp;
     }
 
     function isValidSystemDate(data, dateId) {
@@ -210,7 +212,8 @@ service cloud.firestore {
              ]) &&
              data.isSystem == true &&
              data.order is int && data.order >= 0 && data.order <= 1000 &&
-             isValidDateCore(data, dateId);
+             isValidDateCore(data, dateId) &&
+             isRecent(data.createdAt);
     }
 
     function isValidCustomDate(data, dateId) {
@@ -218,7 +221,7 @@ service cloud.firestore {
                'id', 'title', 'subtitle', 'category', 'budget', 'duration',
                'setting', 'energy', 'bestTime', 'dressCode', 'description',
                'secretTouch', 'imageUrl', 'artTheme', 'isCustom', 'isSystem',
-               'ownerUid', 'coupleId', 'createdAt'
+               'ownerUid', 'coupleId', 'createdAt', 'updatedAt'
              ]) &&
              hasRequiredFields([
                'id', 'title', 'subtitle', 'category', 'budget', 'duration',
@@ -230,6 +233,7 @@ service cloud.firestore {
              isValidString(data.ownerUid, 1, 128) && data.ownerUid == request.auth.uid &&
              (!('coupleId' in data) || data.coupleId == null || isValidString(data.coupleId, 1, 64)) &&
              (!('imageUrl' in data) || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
+             (!('updatedAt' in data) || isRecent(data.updatedAt)) &&
              isValidDateCore(data, dateId);
     }
 
@@ -242,7 +246,7 @@ service cloud.firestore {
     function isValidCouple(data) {
       return hasOnlyAllowedFields([
                'ownerUid', 'ownerEmail', 'config', 'votesP1',
-               'votesP2', 'activeTurn', 'playMode', 'updatedAt'
+               'votesP2', 'dateOverrides', 'activeTurn', 'playMode', 'updatedAt'
              ]) &&
              hasRequiredFields(['ownerUid', 'config', 'updatedAt']) &&
              isValidString(data.ownerUid, 1, 128) &&
@@ -250,6 +254,7 @@ service cloud.firestore {
              isValidConfig(data.config) &&
              (!('votesP1' in data) || isValidVotesMap(data.votesP1)) &&
              (!('votesP2' in data) || isValidVotesMap(data.votesP2)) &&
+             (!('dateOverrides' in data) || (data.dateOverrides is map && data.dateOverrides.size() <= 100)) &&
              (!('activeTurn' in data) || (data.activeTurn is int && data.activeTurn in [1, 2])) &&
              (!('playMode' in data) || data.playMode in ['same-device', 'link-share']) &&
              isRecent(data.updatedAt);
@@ -280,10 +285,15 @@ service cloud.firestore {
                        (
                          (!exists(/databases/$(database)/documents/dates/$(dateId)) &&
                           isValidSystemDate(request.resource.data, dateId)) ||
-                         isValidCustomDate(request.resource.data, dateId)
+                         (isValidCustomDate(request.resource.data, dateId) &&
+                          isRecent(request.resource.data.createdAt))
                        );
 
-      allow update: if false;
+      allow update: if isSignedInUser() &&
+                       resource.data.isSystem == false &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['id', 'isSystem', 'ownerUid', 'createdAt']) &&
+                       isValidCustomDate(request.resource.data, dateId);
 
       allow delete: if isSignedInUser() &&
                        resource.data.isSystem == false &&
