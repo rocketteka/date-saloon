@@ -2,15 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Dices, RefreshCw, Sparkles, Ticket } from 'lucide-react';
 
-const WHEEL_COLORS = [
-  '#EBD5CE',
-  '#F5E8DD',
-  '#DDE6DF',
-  '#EEDBC4',
-  '#E5D4DE',
-  '#F2DFCE',
-  '#D9E2E8',
-  '#EAD6C8',
+const WHEEL_GRADIENTS = [
+  ['#FF6B9A', '#E03E73'], // Яркий розовый
+  ['#FF926B', '#F06343'], // Коралловый закат
+  ['#FFC04D', '#EB8C28'], // Солнечный янтарь
+  ['#4FD1A5', '#28A67D'], // Мятный изумруд
+  ['#6BA4FF', '#4576E6'], // Небесный синий
+  ['#A97BFF', '#7E4EE0'], // Лавандовый аметист
+  ['#F263B5', '#C7388A'], // Ягодная фуксия
+  ['#FF7A7A', '#DB4B5E'], // Малиновый рассвет
 ];
 
 export default function RouletteAndScratch({
@@ -157,6 +157,20 @@ export default function RouletteAndScratch({
             className="wheel-svg"
             style={{ transform: `rotate(${rotation}deg)` }}
           >
+            <defs>
+              {WHEEL_GRADIENTS.map(([c1, c2], idx) => (
+                <linearGradient key={idx} id={`wheel-grad-${idx}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={c1} />
+                  <stop offset="100%" stopColor={c2} />
+                </linearGradient>
+              ))}
+              <radialGradient id="wheel-sheen" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+                <stop offset="65%" stopColor="rgba(255,255,255,0.04)" />
+                <stop offset="100%" stopColor="rgba(60,15,28,0.12)" />
+              </radialGradient>
+            </defs>
+
             {wheelItems.map((item, i) => {
               const startAngle = (i * sliceAngle - 90) * (Math.PI / 180);
               const endAngle = ((i + 1) * sliceAngle - 90) * (Math.PI / 180);
@@ -171,32 +185,54 @@ export default function RouletteAndScratch({
                 <g key={item.id}>
                   <path
                     d={`M150,150 L${x1},${y1} A146,146 0 ${largeArc},1 ${x2},${y2} Z`}
-                    fill={WHEEL_COLORS[i % WHEEL_COLORS.length]}
-                    stroke="#FFFDF9"
-                    strokeWidth="2"
+                    fill={`url(#wheel-grad-${i % WHEEL_GRADIENTS.length})`}
+                    stroke="rgba(255, 255, 255, 0.85)"
+                    strokeWidth="2.2"
                   />
                   <text
                     x="150"
                     y="150"
-                    fill="#251519"
-                    fontSize="10.5"
+                    fill="#FFFFFF"
+                    fontSize="9.8"
                     fontWeight="700"
                     fontFamily="Manrope, sans-serif"
-                    textAnchor="end"
-                    transform={`rotate(${midAngle + 180} 150 150) translate(-22, 4)`}
+                    textAnchor="start"
+                    style={{ textShadow: '0 1px 2px rgba(40, 10, 20, 0.32)' }}
+                    transform={`rotate(${midAngle} 150 150) translate(36, 3.5)`}
                   >
-                    {item.title.length > 18 ? `${item.title.slice(0, 17)}…` : item.title}
+                    {item.title.length > 17 ? `${item.title.slice(0, 16)}…` : item.title}
                   </text>
                 </g>
               );
             })}
-            <circle cx="150" cy="150" r="22" fill="#6b2433" stroke="#FFFDF9" strokeWidth="4" />
+
+            {/* Glossy glass overlay + pearl rim lights */}
+            <circle cx="150" cy="150" r="146" fill="url(#wheel-sheen)" pointerEvents="none" />
+            <circle cx="150" cy="150" r="142" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" />
+            {Array.from({ length: 16 }).map((_, idx) => {
+              const angle = (idx * 22.5 * Math.PI) / 180;
+              const px = 150 + 140 * Math.cos(angle);
+              const py = 150 + 140 * Math.sin(angle);
+              return (
+                <circle
+                  key={idx}
+                  cx={px}
+                  cy={py}
+                  r="2.4"
+                  fill="#FFFFFF"
+                  opacity={idx % 2 === 0 ? 0.95 : 0.65}
+                />
+              );
+            })}
+
+            <circle cx="150" cy="150" r="25" fill="#7a213b" stroke="#FFFFFF" strokeWidth="4" />
+            <circle cx="150" cy="150" r="21" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
             <text
               x="150"
-              y="155"
+              y="156"
               textAnchor="middle"
-              fill="#FFFDF9"
-              fontSize="14"
+              fill="#FFFFFF"
+              fontSize="16"
               fontFamily="Cormorant Garamond, serif"
             >
               ♥
