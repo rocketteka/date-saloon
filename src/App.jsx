@@ -929,6 +929,7 @@ export default function App() {
 
       {showAddModal && (
         <AddDateModal
+          city={config.city}
           onAdd={(newItem) => {
             if (isFirebaseConfigured) {
               addDateToFirestore(newItem, currentAccount?.uid, activeCoupleId).catch(() => {});

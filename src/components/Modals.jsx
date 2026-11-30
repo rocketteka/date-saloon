@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Copy, Download, LogOut, Mail, Sparkles, X } from 'lucide-react';
+import { Copy, Download, LogOut, Mail, Sparkles, Wand2, X } from 'lucide-react';
 import { CATEGORIES } from '../data/dates';
+import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
 
 export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
@@ -282,7 +283,7 @@ export function CoupleSettingsModal({
   );
 }
 
-export function AddDateModal({ onAdd, onClose }) {
+export function AddDateModal({ city = '', onAdd, onClose }) {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [category, setCategory] = useState('romantic');
@@ -292,6 +293,33 @@ export function AddDateModal({ onAdd, onClose }) {
   const [description, setDescription] = useState('');
   const [secretTouch, setSecretTouch] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiHint, setAiHint] = useState('');
+
+  const handleAiFill = async () => {
+    if (!title.trim() || aiLoading) return;
+    setAiLoading(true);
+    setAiHint('');
+    try {
+      const suggestion = await suggestDateDetailsWithAI(title, city);
+      if (suggestion) {
+        if (suggestion.subtitle) setSubtitle(suggestion.subtitle);
+        if (suggestion.category) setCategory(suggestion.category);
+        if (suggestion.budget) setBudget(suggestion.budget);
+        if (suggestion.setting) setSetting(suggestion.setting);
+        if (suggestion.duration) setDuration(suggestion.duration);
+        if (suggestion.description) setDescription(suggestion.description);
+        if (suggestion.secretTouch) setSecretTouch(suggestion.secretTouch);
+        setAiHint(
+          suggestion.source === 'gemini'
+            ? 'Поля заполнены с помощью Gemini AI — можешь подправить детали.'
+            : 'ИИ подобрал атмосферу и штрих — можешь подправить любые поля.'
+        );
+      }
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -333,10 +361,31 @@ export function AddDateModal({ onAdd, onClose }) {
             <input
               required
               className="field-input"
-              placeholder="Например: Прогулка на катере по каналу"
+              placeholder="Например: Катание на коньках"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (aiHint) setAiHint('');
+              }}
             />
+
+            {title.trim().length >= 3 && (
+              <div className="ai-suggest-bar">
+                <button
+                  type="button"
+                  className="ai-suggest-btn"
+                  disabled={aiLoading}
+                  onClick={handleAiFill}
+                >
+                  <Wand2 size={14} />
+                  {aiLoading
+                    ? 'ИИ подбирает идею...'
+                    : `Заполнить остальное с ИИ для «${title.trim().slice(0, 26)}${title.trim().length > 26 ? '…' : ''}»`}
+                </button>
+              </div>
+            )}
+
+            {aiHint && <div className="ai-hint-text">{aiHint}</div>}
           </div>
           <div className="field-group">
             <label>Короткий слоган</label>

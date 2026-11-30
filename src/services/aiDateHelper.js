@@ -1,0 +1,236 @@
+import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from 'firebase/ai';
+import { app, isFirebaseConfigured } from '../lib/firebase';
+
+const LOCAL_PRESETS = [
+  {
+    keywords: ['коньк', 'каток', 'лёд', 'лед', 'хоккей', 'фигур'],
+    result: {
+      subtitle: 'Искры льда, тёплые руки и горячий какао после круга',
+      category: 'adventure',
+      budget: 2,
+      setting: 'out',
+      duration: '2 ч',
+      description:
+        'Катаемся под вечерними огнями, держимся за руки на поворотах и устраиваем небольшой перерыв у бортика с горячим чаем.',
+      secretTouch:
+        'Захватить запасные тёплые носки, варежки и после льда согреться имбирным рафом.',
+    },
+  },
+  {
+    keywords: ['кино', 'фильм', 'театр', 'спектакль', 'концерт', 'стендап'],
+    result: {
+      subtitle: 'Билеты в последний ряд, обсуждение после титров и ночной променад',
+      category: 'art',
+      budget: 2,
+      setting: 'out',
+      duration: '2.5–3 ч',
+      description:
+        'Выбираем камерный зал или вечерний показ, отключаем телефоны и полностью погружаемся в историю, а потом делимся впечатлениями за ужином.',
+      secretTouch:
+        'Заранее заказать места и взять небольшой сюрприз — любимый десерт или записку в карман.',
+    },
+  },
+  {
+    keywords: ['кофе', 'кафе', 'завтрак', 'бранч', 'пекар', 'десерт', 'морожен'],
+    result: {
+      subtitle: 'Аромат свежего эспрессо, хрустящая выпечка и неспешный разговор',
+      category: 'food',
+      budget: 1,
+      setting: 'out',
+      duration: '1.5–2 ч',
+      description:
+        'Находим уютное место с мягким светом у окна, заказываем разные позиции, чтобы делиться, и просто наслаждаемся моментом без спешки.',
+      secretTouch:
+        'Выбрать столик у окна и принести одну маленькую открытку без повода.',
+    },
+  },
+  {
+    keywords: ['ужин', 'ресторан', 'суши', 'ролл', 'пицц', 'стейк', 'паста', 'бар'],
+    result: {
+      subtitle: 'Приглушённый свет, любимые блюда в стол и долгие тосты',
+      category: 'food',
+      budget: 3,
+      setting: 'out',
+      duration: 'Вечер',
+      description:
+        'Красивый вечер, когда можно нарядиться чуть эффектнее обычного, попробовать новые вкусы и никуда не торопиться.',
+      secretTouch:
+        'Забронировать самый укромный столик и договориться убрать телефоны на весь ужин.',
+    },
+  },
+  {
+    keywords: ['парк', 'прогул', 'закат', 'пикник', 'набереж', 'озер', 'велосипед', 'самокат'],
+    result: {
+      subtitle: 'Золотой час, лёгкий ветер и маршрут без чёткого плана',
+      category: 'romantic',
+      budget: 1,
+      setting: 'out',
+      duration: '2–3 ч',
+      description:
+        'Идём туда, где много воздуха и красивого света, делаем пару тёплых снимков на память и просто гуляем рука об руку.',
+      secretTouch:
+        'Собрать небольшой плейлист для дороги и взять с собой плед на случай прохлады.',
+    },
+  },
+  {
+    keywords: ['гор', 'природ', 'поход', 'водопад', 'лес', 'загород', 'пикник'],
+    result: {
+      subtitle: 'Чистый воздух, панорамные виды и термос с чаем на вершине',
+      category: 'adventure',
+      budget: 2,
+      setting: 'out',
+      duration: 'Полдня',
+      description:
+        'Выбираемся подальше от городской суеты, дышим свежим воздухом и ловим ощущение маленького совместного путешествия.',
+      secretTouch:
+        'Взять термос с ароматным чаем, сэндвичи и сделать общее фото на самой красивой точке.',
+    },
+  },
+  {
+    keywords: ['боулинг', 'бильярд', 'картинг', 'квадро', 'тир', 'квест', 'теннис', 'батут'],
+    result: {
+      subtitle: 'Лёгкий азарт, смех и честная игра на доброе желание',
+      category: 'adventure',
+      budget: 2,
+      setting: 'out',
+      duration: '2 ч',
+      description:
+        'Соревнуемся с улыбкой, поддерживаем друг друга и превращаем обычный вечер в динамичное приключение.',
+      secretTouch:
+        'Перед стартом загадать шуточный приз победителю — например, массаж или выбор следующего свидания.',
+    },
+  },
+  {
+    keywords: ['спа', 'массаж', 'баня', 'хаммам', 'сауна', 'релакс', 'ванн'],
+    result: {
+      subtitle: 'Тёплая тишина, ароматы эфирных масел и полное восстановление',
+      category: 'romantic',
+      budget: 3,
+      setting: 'out',
+      duration: '2–3 ч',
+      description:
+        'Отключаемся от всех дел и дедлайнов, чтобы вдвоём перезагрузиться в спокойной и заботливой атмосфере.',
+      secretTouch:
+        'После процедур никуда не спешить и сразу заказать тёплый травяной чай или лёгкий ужин.',
+    },
+  },
+  {
+    keywords: ['дом', 'настол', 'готов', 'пижам', 'свеч', 'рисован', 'лепк', 'глина', 'мастер'],
+    result: {
+      subtitle: 'Тёплый свет гирлянд, смех и время, которое принадлежит только вам',
+      category: 'home',
+      budget: 1,
+      setting: 'in',
+      duration: '2 ч',
+      description:
+        'Устраиваем уютное пространство без лишнего шума, включаем любимый фоновый плейлист и полностью фокусируемся друг на друге.',
+      secretTouch:
+        'Зажечь ароматическую свечу и заранее подготовить маленькие вкусности к чаю.',
+    },
+  },
+];
+
+function buildLocalRecommendation(title, city) {
+  const cleanTitle = title.trim();
+  const lower = cleanTitle.toLowerCase();
+  const matched = LOCAL_PRESETS.find((preset) =>
+    preset.keywords.some((kw) => lower.includes(kw))
+  );
+
+  if (matched) {
+    return {
+      ...matched.result,
+      source: 'smart',
+    };
+  }
+
+  const citySuffix = city ? ` в ритме города ${city}` : '';
+  return {
+    subtitle: `Особенный повод провести время вдвоём${citySuffix}`,
+    category: 'romantic',
+    budget: 2,
+    setting: 'out',
+    duration: '2 ч',
+    description: `Красивый и неспешный формат для идеи «${cleanTitle}»: минимум суеты, максимум внимания друг к другу и тёплая атмосфера.`,
+    secretTouch:
+      'Добавить одну неожиданную мелочь: тёплую записку, любимый напиток с собой или общий трек по дороге.',
+    source: 'smart',
+  };
+}
+
+const DATE_SCHEMA = Schema.object({
+  properties: {
+    subtitle: Schema.string({
+      description: 'Короткий романтичный или атмосферный слоган (до 80 символов) на русском.',
+    }),
+    category: Schema.enumString({
+      enum: ['romantic', 'food', 'art', 'adventure', 'home'],
+    }),
+    budget: Schema.integer({
+      description: '1 = Лёгкий/недорого, 2 = Средний, 3 = Особый повод',
+    }),
+    setting: Schema.enumString({
+      enum: ['out', 'in'],
+    }),
+    duration: Schema.string({
+      description: 'Например: 1.5–2 ч, 2 ч, Вечер, Полдня',
+    }),
+    description: Schema.string({
+      description: 'Тёплое живое описание свидания (2 предложения) на русском.',
+    }),
+    secretTouch: Schema.string({
+      description: 'Практичный маленький штрих, который сделает свидание запоминающимся, на русском.',
+    }),
+  },
+});
+
+export async function suggestDateDetailsWithAI(title, city = '') {
+  const cleanTitle = (title || '').trim();
+  if (!cleanTitle) return null;
+
+  if (isFirebaseConfigured && app) {
+    try {
+      const ai = getAI(app, { backend: new GoogleAIBackend() });
+      const model = getGenerativeModel(ai, {
+        model: 'gemini-3.8-flash',
+        generationConfig: {
+          temperature: 0.75,
+          maxOutputTokens: 512,
+          responseMimeType: 'application/json',
+          responseSchema: DATE_SCHEMA,
+        },
+      });
+
+      const cityHint = city ? ` Город пары: ${city}.` : '';
+      const prompt = `Ты — заботливый и стильный ассистент по свиданиям для пары в приложении Asyla.${cityHint}
+Пользователь ввёл название идеи свидания: "${cleanTitle}".
+Заполни остальные поля карточки естественно, тепло и на хорошем русском языке (без банальных штампов).
+Категории: romantic (Романтика), food (Вкусно и уютно), art (Искусство и атмосфера), adventure (Драйв и прогулки), home (Дома вдвоём).
+Бюджет строго число 1, 2 или 3. Формат строго "out" (куда-то пойти) или "in" (дома).`;
+
+      const response = await model.generateContent(prompt);
+      const text = response?.response?.text?.();
+      if (text) {
+        const parsed = JSON.parse(text);
+        const validCategories = ['romantic', 'food', 'art', 'adventure', 'home'];
+        const budgetNum = [1, 2, 3].includes(Number(parsed.budget))
+          ? Number(parsed.budget)
+          : 2;
+        return {
+          subtitle: String(parsed.subtitle || '').slice(0, 180),
+          category: validCategories.includes(parsed.category) ? parsed.category : 'romantic',
+          budget: budgetNum,
+          setting: parsed.setting === 'in' ? 'in' : 'out',
+          duration: String(parsed.duration || '2 ч').slice(0, 32),
+          description: String(parsed.description || '').slice(0, 800),
+          secretTouch: String(parsed.secretTouch || '').slice(0, 400),
+          source: 'gemini',
+        };
+      }
+    } catch {
+      // Fallback cleanly to built-in semantic recommender if AI Logic API is not enabled yet
+    }
+  }
+
+  return buildLocalRecommendation(cleanTitle, city);
+}
