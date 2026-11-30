@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
+  Cat,
   Dices,
   Heart,
   Layers,
@@ -50,6 +51,7 @@ import {
 import DateArtwork from './components/DateArtwork';
 import SwipeDeck from './components/SwipeDeck';
 import RouletteAndScratch from './components/RouletteAndScratch';
+import TamagotchiView, { DEFAULT_TAMAGOTCHI } from './components/TamagotchiView';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
@@ -81,7 +83,7 @@ export default function App() {
   const [partnerRole, setPartnerRole] = useState(1);
   const [linkedPartnerEmail, setLinkedPartnerEmail] = useState('');
 
-  const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise
+  const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise | tamagotchi
   const [playMode, setPlayMode] = useState('same-device'); // same-device | link-share
   const [activeTurn, setActiveTurn] = useState(1); // 1 | 2
 
@@ -89,6 +91,7 @@ export default function App() {
   const [firebaseCatalogDates, setFirebaseCatalogDates] = useState(null);
   const [customDates, setCustomDates] = useState([]);
   const [dateOverrides, setDateOverrides] = useState({});
+  const [tamagotchi, setTamagotchi] = useState(DEFAULT_TAMAGOTCHI);
   const [votesP1, setVotesP1] = useState({});
   const [votesP2, setVotesP2] = useState({});
   const [history, setHistory] = useState([]);
@@ -230,6 +233,7 @@ export default function App() {
         else if (acc.config) setConfig({ ...DEFAULT_CONFIG, ...acc.config });
         if (Array.isArray(saved.customDates)) setCustomDates(saved.customDates);
         if (saved.dateOverrides) setDateOverrides(saved.dateOverrides);
+        if (saved.tamagotchi) setTamagotchi(saved.tamagotchi);
         if (saved.votesP1) setVotesP1(saved.votesP1);
         if (saved.votesP2) setVotesP2(saved.votesP2);
         if (saved.activeTurn) setActiveTurn(saved.activeTurn);
@@ -262,6 +266,7 @@ export default function App() {
     const unsubCouple = subscribeCoupleSession(activeCoupleId, (session) => {
       if (session.config) setConfig({ ...DEFAULT_CONFIG, ...session.config });
       if (session.dateOverrides) setDateOverrides(session.dateOverrides);
+      if (session.tamagotchi) setTamagotchi(session.tamagotchi);
       if (session.votesP1) setVotesP1(session.votesP1);
       if (session.votesP2) setVotesP2(session.votesP2);
       setLinkedPartnerEmail(
@@ -287,6 +292,7 @@ export default function App() {
         config,
         customDates,
         dateOverrides,
+        tamagotchi,
         votesP1,
         votesP2,
         activeTurn,
@@ -294,7 +300,7 @@ export default function App() {
       },
       currentAccount.email
     );
-  }, [hydrated, isSharedVisit, currentAccount, config, customDates, dateOverrides, votesP1, votesP2, activeTurn, playMode]);
+  }, [hydrated, isSharedVisit, currentAccount, config, customDates, dateOverrides, tamagotchi, votesP1, votesP2, activeTurn, playMode]);
 
   const syncCouplePatch = (patch) => {
     if (isFirebaseConfigured && activeCoupleId) {
@@ -419,6 +425,7 @@ export default function App() {
       setConfig({ ...DEFAULT_CONFIG, ...(saved.config || acc.config) });
       setCustomDates(Array.isArray(saved.customDates) ? saved.customDates : []);
       setDateOverrides(saved.dateOverrides || {});
+      setTamagotchi(saved.tamagotchi || DEFAULT_TAMAGOTCHI);
       setVotesP1(saved.votesP1 || {});
       setVotesP2(saved.votesP2 || {});
       setActiveTurn(saved.activeTurn || 1);
@@ -445,6 +452,7 @@ export default function App() {
     setActiveCoupleId('');
     setPartnerRole(1);
     setLinkedPartnerEmail('');
+    setTamagotchi(DEFAULT_TAMAGOTCHI);
     setShowSettings(false);
     setShowTourReplay(false);
     setOnboardingStepOverride(null);
@@ -671,6 +679,14 @@ export default function App() {
               <Dices size={15} />
               Колесо и сюрприз
             </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'tamagotchi' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tamagotchi')}
+            >
+              <Cat size={15} />
+              Тамагочи
+            </button>
           </nav>
 
           <button
@@ -764,7 +780,7 @@ export default function App() {
         </section>
 
         {/* Filter Strip */}
-        {activeTab !== 'matches' && (
+        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && (
           <div className="filter-strip">
             <div className="chip-group">
               {CATEGORIES.map((cat) => (
@@ -1017,6 +1033,20 @@ export default function App() {
             config={config}
             onSelectForTicket={(item) => setTicketDate(item)}
             onEditSecret={() => setShowSettings(true)}
+          />
+        )}
+
+        {/* TAB 5: Partner Tamagotchi */}
+        {activeTab === 'tamagotchi' && (
+          <TamagotchiView
+            config={config}
+            partnerRole={partnerRole}
+            tamagotchi={tamagotchi}
+            onUpdateTamagotchi={(next) => {
+              setTamagotchi(next);
+              syncCouplePatch({ tamagotchi: next });
+            }}
+            onNotify={notify}
           />
         )}
       </div>

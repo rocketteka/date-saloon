@@ -60,6 +60,7 @@ rules_version = '2';
 //   - votesP1: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
 //   - votesP2: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
 //   - dateOverrides: map (optional, max 100 entries, per-couple overrides for system dates)
+//   - tamagotchi: map (optional, max 10 entries, couple tamagotchi state)
 //   - activeTurn: int (optional, 1 | 2)
 //   - playMode: string (optional, 'same-device' | 'link-share')
 //   - updatedAt: timestamp (required, recent server timestamp)
@@ -302,7 +303,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
                'ownerUid', 'ownerEmail', 'partnerUid', 'partnerEmail',
                'config', 'votesP1', 'votesP2', 'dateOverrides',
-               'activeTurn', 'playMode', 'updatedAt'
+               'tamagotchi', 'activeTurn', 'playMode', 'updatedAt'
              ]) &&
              hasRequiredFields(['ownerUid', 'config', 'updatedAt']) &&
              isValidString(data.ownerUid, 1, 128) &&
@@ -313,6 +314,7 @@ service cloud.firestore {
              (!('votesP1' in data) || isValidVotesMap(data.votesP1)) &&
              (!('votesP2' in data) || isValidVotesMap(data.votesP2)) &&
              (!('dateOverrides' in data) || (data.dateOverrides is map && data.dateOverrides.size() <= 100)) &&
+             (!('tamagotchi' in data) || (data.tamagotchi is map && data.tamagotchi.size() <= 10)) &&
              (!('activeTurn' in data) || (data.activeTurn is int && data.activeTurn in [1, 2])) &&
              (!('playMode' in data) || data.playMode in ['same-device', 'link-share']) &&
              isRecent(data.updatedAt);
