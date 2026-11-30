@@ -1,0 +1,486 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Dices,
+  Heart,
+  Layers,
+  Lock,
+  MapPin,
+  Sparkles,
+  Ticket,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { CATEGORIES } from '../data/dates';
+import {
+  DEFAULT_CONFIG,
+  getStoredAccounts,
+  isValidGmail,
+  normalizeEmail,
+} from '../utils/shareState';
+
+const TOTAL_STEPS = 6;
+
+export default function OnboardingWizard({
+  initialAccount,
+  isTourReplay = false,
+  onComplete,
+  onLoginExisting,
+  onCloseReplay,
+}) {
+  const [step, setStep] = useState(isTourReplay ? 2 : 1);
+  const [authMode, setAuthMode] = useState('register'); // register | login
+
+  const [email, setEmail] = useState(initialAccount?.email || '');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  const [partner1Name, setPartner1Name] = useState(
+    initialAccount?.config?.partner1Name && initialAccount.config.partner1Name !== 'Я'
+      ? initialAccount.config.partner1Name
+      : ''
+  );
+  const [partner2Name, setPartner2Name] = useState(
+    initialAccount?.config?.partner2Name && initialAccount.config.partner2Name !== 'Ты'
+      ? initialAccount.config.partner2Name
+      : ''
+  );
+  const [city, setCity] = useState(initialAccount?.config?.city || '');
+
+  const [defaultCategory, setDefaultCategory] = useState(
+    initialAccount?.defaultCategory || 'all'
+  );
+  const [defaultBudget, setDefaultBudget] = useState(
+    initialAccount?.defaultBudget || 'any'
+  );
+  const [secretBonus, setSecretBonus] = useState(
+    initialAccount?.config?.secretBonus || DEFAULT_CONFIG.secretBonus
+  );
+  const [secretMessage, setSecretMessage] = useState(
+    initialAccount?.config?.secretMessage || DEFAULT_CONFIG.secretMessage
+  );
+
+  const storedAccounts = getStoredAccounts();
+  const savedEmails = Object.keys(storedAccounts);
+
+  const handleStep1Submit = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const normEmail = normalizeEmail(email);
+
+    if (!isValidGmail(normEmail)) {
+      setAuthError('Укажи корректный адрес Gmail (например, name@gmail.com)');
+      return;
+    }
+    if (password.trim().length < 4) {
+      setAuthError('Придумай пароль или PIN минимум из 4 символов');
+      return;
+    }
+
+    const existing = storedAccounts[normEmail];
+    if (authMode === 'login') {
+      if (!existing) {
+        setAuthError('Аккаунт с этим Gmail пока не найден на этом устройстве. Переключись на регистрацию.');
+        return;
+      }
+      if (existing.password && existing.password !== password) {
+        setAuthError('Неверный пароль для этого аккаунта');
+        return;
+      }
+      onLoginExisting(existing);
+      return;
+    }
+
+    if (existing) {
+      setAuthError('Этот Gmail уже зарегистрирован здесь — войди через вкладку «У меня уже есть аккаунт».');
+      return;
+    }
+
+    setStep(2);
+  };
+
+  const handleFinish = () => {
+    onComplete({
+      email: normalizeEmail(email),
+      password,
+      defaultCategory,
+      defaultBudget,
+      config: {
+        partner1Name: partner1Name.trim() || 'Я',
+        partner2Name: partner2Name.trim() || 'Ты',
+        city: city.trim(),
+        secretBonus: secretBonus.trim() || DEFAULT_CONFIG.secretBonus,
+        secretMessage: secretMessage.trim() || DEFAULT_CONFIG.secretMessage,
+      },
+    });
+  };
+
+  const canGoBack = step > (isTourReplay ? 2 : 1);
+  const progressPct = (step / TOTAL_STEPS) * 100;
+
+  return (
+    <div className="ob-screen">
+      {/* Minimal mobile-app top bar */}
+      <header className="ob-topbar">
+        <div className="ob-topbar-side">
+          {canGoBack ? (
+            <button
+              type="button"
+              className="ob-nav-circle"
+              onClick={() => setStep((s) => s - 1)}
+              aria-label="Назад"
+            >
+              <ArrowLeft size={18} />
+            </button>
+          ) : (
+            <span className="ob-brand-mini">Asyla</span>
+          )}
+        </div>
+
+        <div className="ob-progress-track" aria-label={`Шаг ${step} из ${TOTAL_STEPS}`}>
+          <div className="ob-progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
+
+        <div className="ob-topbar-side ob-topbar-right">
+          {isTourReplay && onCloseReplay ? (
+            <button
+              type="button"
+              className="ob-nav-circle"
+              onClick={onCloseReplay}
+              aria-label="Закрыть"
+            >
+              <X size={18} />
+            </button>
+          ) : (
+            <span className="ob-step-counter">
+              {step} / {TOTAL_STEPS}
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* Centered full-screen single-focus slide */}
+      <main className="ob-stage">
+        {step === 1 && (
+          <form
+            id="ob-step1-form"
+            key="step-1"
+            onSubmit={handleStep1Submit}
+            className="ob-slide"
+          >
+            <div className="ob-hero-icon">
+              <Heart size={28} fill="currentColor" />
+            </div>
+            <h1 className="ob-title">Добро пожаловать в Asyla</h1>
+            <p className="ob-subtitle">
+              Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.
+            </p>
+
+            <div className="auth-switch" role="tablist">
+              <button
+                type="button"
+                className={`auth-switch-btn ${authMode === 'register' ? 'active' : ''}`}
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                }}
+              >
+                Регистрация
+              </button>
+              <button
+                type="button"
+                className={`auth-switch-btn ${authMode === 'login' ? 'active' : ''}`}
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+              >
+                У меня уже есть аккаунт
+              </button>
+            </div>
+
+            {authMode === 'login' && savedEmails.length > 0 && (
+              <div className="field-group">
+                <label>Сохранённые аккаунты</label>
+                <div className="chip-group">
+                  {savedEmails.map((saved) => (
+                    <button
+                      key={saved}
+                      type="button"
+                      className={`filter-chip ${normalizeEmail(email) === saved ? 'active' : ''}`}
+                      onClick={() => setEmail(saved)}
+                    >
+                      {saved}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="ob-glass-box">
+              <div className="field-group">
+                <label>Gmail-адрес</label>
+                <div className="input-with-icon">
+                  <span className="google-g-badge" aria-hidden="true">G</span>
+                  <input
+                    type="email"
+                    required
+                    className="field-input ob-input-lg"
+                    style={{ paddingLeft: 44 }}
+                    placeholder="your.name@gmail.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (authError) setAuthError('');
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="field-group" style={{ marginBottom: 0 }}>
+                <label>Пароль или PIN (от 4 символов)</label>
+                <div className="input-with-icon">
+                  <Lock size={16} className="input-icon-left" />
+                  <input
+                    type="password"
+                    required
+                    className="field-input ob-input-lg"
+                    style={{ paddingLeft: 40 }}
+                    placeholder="••••"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (authError) setAuthError('');
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {authError && <div className="form-error-pill" style={{ marginTop: 14 }}>{authError}</div>}
+          </form>
+        )}
+
+        {step === 2 && (
+          <div key="step-2" className="ob-slide">
+            <div className="ob-hero-icon">
+              <Sparkles size={28} />
+            </div>
+            <h1 className="ob-title">Как вас зовут?</h1>
+            <p className="ob-subtitle">
+              Эти имена появятся на ваших карточках свиданий и в приглашении-билете.
+            </p>
+
+            <div className="ob-glass-box">
+              <div className="field-group">
+                <label>Твоё имя</label>
+                <input
+                  className="field-input ob-input-lg"
+                  placeholder="Например: Кирилл"
+                  value={partner1Name}
+                  onChange={(e) => setPartner1Name(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label>Имя девушки</label>
+                <input
+                  className="field-input ob-input-lg"
+                  placeholder="Например: Алина"
+                  value={partner2Name}
+                  onChange={(e) => setPartner2Name(e.target.value)}
+                />
+              </div>
+              <div className="field-group" style={{ marginBottom: 0 }}>
+                <label>Город или район (необязательно)</label>
+                <div className="input-with-icon">
+                  <MapPin size={16} className="input-icon-left" />
+                  <input
+                    className="field-input ob-input-lg"
+                    style={{ paddingLeft: 40 }}
+                    placeholder="Например: Алматы"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="couple-preview-pill" style={{ marginTop: 14 }}>
+              <span>В билете:</span>
+              <strong>
+                {partner1Name.trim() || 'Я'} ♥ {partner2Name.trim() || 'Ты'}
+                {city.trim() ? ` · ${city.trim()}` : ''}
+              </strong>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div key="step-3" className="ob-slide">
+            <div className="ob-hero-icon">
+              <Layers size={28} />
+            </div>
+            <h1 className="ob-title">Что вам ближе?</h1>
+            <p className="ob-subtitle">
+              Выбери любимое настроение и комфортный бюджет — фильтры всегда можно поменять потом.
+            </p>
+
+            <div className="ob-glass-box">
+              <div className="field-group">
+                <label>Настроение по умолчанию</label>
+                <div className="chip-group">
+                  {CATEGORIES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`filter-chip ${defaultCategory === c.id ? 'active' : ''}`}
+                      onClick={() => setDefaultCategory(c.id)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field-group" style={{ marginBottom: 0 }}>
+                <label>Комфортный бюджет</label>
+                <div className="chip-group">
+                  {[
+                    ['any', 'Любой'],
+                    ['1', '₽ · Лёгкий'],
+                    ['2', '₽₽ · Средний'],
+                    ['3', '₽₽₽ · Особый'],
+                  ].map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`filter-chip ${defaultBudget === val ? 'active' : ''}`}
+                      onClick={() => setDefaultBudget(val)}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div key="step-4" className="ob-slide">
+            <div className="ob-hero-icon">
+              <Heart size={28} />
+            </div>
+            <h1 className="ob-title">Секретная открытка</h1>
+            <p className="ob-subtitle">
+              В приложении есть скретч-открытка: она сотрёт фольгу пальцем и увидит твой сюрприз.
+            </p>
+
+            <div className="ob-glass-box">
+              <div className="field-group">
+                <label>Заголовок купона</label>
+                <input
+                  className="field-input ob-input-lg"
+                  value={secretBonus}
+                  onChange={(e) => setSecretBonus(e.target.value)}
+                />
+              </div>
+
+              <div className="field-group" style={{ marginBottom: 0 }}>
+                <label>Твоё личное послание</label>
+                <textarea
+                  className="field-textarea"
+                  rows={3}
+                  value={secretMessage}
+                  onChange={(e) => setSecretMessage(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div key="step-5" className="ob-slide">
+            <div className="ob-visual-showcase">
+              <div className="ob-mini-card">
+                <span className="meta-pill accent">Свайпы вдвоём</span>
+                <h4>Никаких споров «куда пойти»</h4>
+                <p>Свайпайте карточки по очереди на одном экране или отправьте ей ссылку в мессенджер.</p>
+                <div className="ob-mini-actions">
+                  <span className="ob-dot-badge">✕ Пас</span>
+                  <span className="ob-dot-badge gold">★ Очень</span>
+                  <span className="ob-dot-badge rose">♥ Хочу</span>
+                </div>
+              </div>
+            </div>
+            <h1 className="ob-title" style={{ marginTop: 22 }}>Выбирайте и ловите мэтч</h1>
+            <p className="ob-subtitle">
+              Когда вы оба отметите одну и ту же идею, вспыхнет конфетти — и она появится в «Совпадениях».
+            </p>
+          </div>
+        )}
+
+        {step === 6 && (
+          <div key="step-6" className="ob-slide">
+            <div className="ob-visual-showcase">
+              <div className="ob-mini-card">
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 8 }}>
+                  <div className="mode-icon"><Dices size={18} /></div>
+                  <div className="mode-icon"><Ticket size={18} /></div>
+                </div>
+                <h4>Колесо удачи и PNG-билет</h4>
+                <p>
+                  Не можете решить? Крутите Колесо свиданий. А потом оформите красивый билет-приглашение с датой и местом и скачайте картинкой.
+                </p>
+              </div>
+            </div>
+            <h1 className="ob-title" style={{ marginTop: 22 }}>
+              Всё готово, {partner1Name.trim() || 'поехали'}!
+            </h1>
+            <p className="ob-subtitle">
+              Можно начинать выбирать ваше следующее свидание.
+            </p>
+          </div>
+        )}
+      </main>
+
+      {/* Pinned bottom mobile thumb-zone CTA */}
+      <footer className="ob-bottom-bar">
+        {step === 1 && (
+          <button type="submit" form="ob-step1-form" className="btn-primary ob-cta-btn">
+            {authMode === 'login' ? (
+              <>
+                <UserCheck size={18} />
+                Войти по Gmail
+              </>
+            ) : (
+              <>
+                Продолжить
+                <ArrowRight size={18} />
+              </>
+            )}
+          </button>
+        )}
+
+        {step > 1 && step < TOTAL_STEPS && (
+          <button
+            type="button"
+            className="btn-primary ob-cta-btn"
+            onClick={() => setStep((s) => s + 1)}
+          >
+            Далее
+            <ArrowRight size={18} />
+          </button>
+        )}
+
+        {step === TOTAL_STEPS && (
+          <button type="button" className="btn-primary ob-cta-btn" onClick={handleFinish}>
+            <Sparkles size={18} />
+            Начать выбирать свидание
+          </button>
+        )}
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,768 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  Dices,
+  Heart,
+  Layers,
+  Plus,
+  Send,
+  Settings2,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  Star,
+  Ticket,
+  Trash2,
+} from 'lucide-react';
+import {
+  BUDGET_SYMBOLS,
+  CATEGORIES,
+  INITIAL_DATES,
+} from './data/dates';
+import {
+  DEFAULT_CONFIG,
+  decodeSharePayload,
+  encodeSharePayload,
+  getActiveEmail,
+  getStoredAccounts,
+  loadLocalState,
+  saveAccountRecord,
+  saveLocalState,
+  setActiveEmail,
+} from './utils/shareState';
+import DateArtwork from './components/DateArtwork';
+import SwipeDeck from './components/SwipeDeck';
+import RouletteAndScratch from './components/RouletteAndScratch';
+import OnboardingWizard from './components/OnboardingWizard';
+import {
+  AddDateModal,
+  CoupleSettingsModal,
+  DateTicketModal,
+  QuickQuizModal,
+} from './components/Modals';
+
+export default function App() {
+  const [hydrated, setHydrated] = useState(false);
+  const [isSharedVisit, setIsSharedVisit] = useState(false);
+  const [currentAccount, setCurrentAccount] = useState(null);
+  const [showTourReplay, setShowTourReplay] = useState(false);
+
+  const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise
+  const [playMode, setPlayMode] = useState('same-device'); // same-device | link-share
+  const [activeTurn, setActiveTurn] = useState(1); // 1 | 2
+
+  const [config, setConfig] = useState(DEFAULT_CONFIG);
+  const [customDates, setCustomDates] = useState([]);
+  const [votesP1, setVotesP1] = useState({});
+  const [votesP2, setVotesP2] = useState({});
+  const [history, setHistory] = useState([]);
+
+  // Filters
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [budgetFilter, setBudgetFilter] = useState('any');
+  const [settingFilter, setSettingFilter] = useState('any');
+  const [energyFilter, setEnergyFilter] = useState('any');
+
+  // Modals & UI feedback
+  const [ticketDate, setTicketDate] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showQuizModal, setShowQuizModal] = useState(false);
+  const [toast, setToast] = useState('');
+
+  const notify = (msg) => {
+    setToast(msg);
+  };
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(''), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Hydrate from URL hash (shared by partner) OR active Gmail account
+  useEffect(() => {
+    const shared = decodeSharePayload(window.location.hash);
+    if (shared) {
+      setIsSharedVisit(true);
+      if (shared.config) setConfig({ ...DEFAULT_CONFIG, ...shared.config });
+      if (Array.isArray(shared.customDates)) setCustomDates(shared.customDates);
+      if (shared.votesP1) setVotesP1(shared.votesP1);
+      if (shared.votesP2) setVotesP2(shared.votesP2);
+      setPlayMode('link-share');
+      setActiveTurn(2);
+      setActiveTab('swipe');
+      setHydrated(true);
+      notify(`Привет, ${shared.config?.partner2Name || 'красавица'}! Твоя очередь отметить идеи ♥`);
+      return;
+    }
+
+    const email = getActiveEmail();
+    const accounts = getStoredAccounts();
+    if (email && accounts[email]) {
+      const acc = accounts[email];
+      setCurrentAccount(acc);
+      if (acc.defaultCategory) setCategoryFilter(acc.defaultCategory);
+      if (acc.defaultBudget) setBudgetFilter(acc.defaultBudget);
+
+      const saved = loadLocalState(email);
+      if (saved) {
+        if (saved.config) setConfig({ ...DEFAULT_CONFIG, ...saved.config });
+        else if (acc.config) setConfig({ ...DEFAULT_CONFIG, ...acc.config });
+        if (Array.isArray(saved.customDates)) setCustomDates(saved.customDates);
+        if (saved.votesP1) setVotesP1(saved.votesP1);
+        if (saved.votesP2) setVotesP2(saved.votesP2);
+        if (saved.activeTurn) setActiveTurn(saved.activeTurn);
+        if (saved.playMode) setPlayMode(saved.playMode);
+      } else if (acc.config) {
+        setConfig({ ...DEFAULT_CONFIG, ...acc.config });
+      }
+    }
+    setHydrated(true);
+  }, []);
+
+  // Persist to localStorage per Gmail account
+  useEffect(() => {
+    if (!hydrated || isSharedVisit || !currentAccount?.email) return;
+    saveLocalState(
+      {
+        config,
+        customDates,
+        votesP1,
+        votesP2,
+        activeTurn,
+        playMode,
+      },
+      currentAccount.email
+    );
+  }, [hydrated, isSharedVisit, currentAccount, config, customDates, votesP1, votesP2, activeTurn, playMode]);
+
+  const handleOnboardingComplete = (accountData) => {
+    const record = {
+      ...accountData,
+      onboardingDone: true,
+      createdAt: currentAccount?.createdAt || new Date().toISOString(),
+    };
+    saveAccountRecord(record);
+    setActiveEmail(record.email);
+    setCurrentAccount(record);
+    setConfig({ ...DEFAULT_CONFIG, ...record.config });
+    setCategoryFilter(record.defaultCategory || 'all');
+    setBudgetFilter(record.defaultBudget || 'any');
+    setShowTourReplay(false);
+    confetti({
+      particleCount: 55,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#7a213b', '#d45d79', '#c98a2c'],
+    });
+    notify(`Добро пожаловать, ${record.config.partner1Name}! Аккаунт ${record.email} готов ♥`);
+  };
+
+  const handleLoginExisting = (acc) => {
+    setActiveEmail(acc.email);
+    setCurrentAccount(acc);
+    const saved = loadLocalState(acc.email);
+    if (saved) {
+      setConfig({ ...DEFAULT_CONFIG, ...(saved.config || acc.config) });
+      setCustomDates(Array.isArray(saved.customDates) ? saved.customDates : []);
+      setVotesP1(saved.votesP1 || {});
+      setVotesP2(saved.votesP2 || {});
+      setActiveTurn(saved.activeTurn || 1);
+      setPlayMode(saved.playMode || 'same-device');
+    } else {
+      setConfig({ ...DEFAULT_CONFIG, ...acc.config });
+      setCustomDates([]);
+      setVotesP1({});
+      setVotesP2({});
+      setActiveTurn(1);
+    }
+    setCategoryFilter(acc.defaultCategory || 'all');
+    setBudgetFilter(acc.defaultBudget || 'any');
+    notify(`С возвращением, ${acc.config?.partner1Name || acc.email}!`);
+  };
+
+  const handleLogout = () => {
+    setActiveEmail('');
+    setCurrentAccount(null);
+    setShowSettings(false);
+    setShowTourReplay(false);
+    setVotesP1({});
+    setVotesP2({});
+    setCustomDates([]);
+    setHistory([]);
+    setActiveTurn(1);
+    setConfig(DEFAULT_CONFIG);
+    notify('Вы вышли из аккаунта');
+  };
+
+  const allDates = useMemo(() => [...customDates, ...INITIAL_DATES], [customDates]);
+
+  const filteredDates = useMemo(() => {
+    return allDates.filter((d) => {
+      if (categoryFilter !== 'all' && d.category !== categoryFilter) return false;
+      if (budgetFilter !== 'any' && String(d.budget) !== String(budgetFilter)) return false;
+      if (settingFilter !== 'any' && d.setting !== settingFilter) return false;
+      if (energyFilter !== 'any' && d.energy !== energyFilter) return false;
+      return true;
+    });
+  }, [allDates, categoryFilter, budgetFilter, settingFilter, energyFilter]);
+
+  const matches = useMemo(() => {
+    const isPositive = (v) => v === 'yes' || v === 'super';
+    return allDates
+      .filter((d) => isPositive(votesP1[d.id]) && isPositive(votesP2[d.id]))
+      .map((d) => ({
+        ...d,
+        score:
+          (votesP1[d.id] === 'super' ? 2 : 1) +
+          (votesP2[d.id] === 'super' ? 2 : 1),
+        bothSuper: votesP1[d.id] === 'super' && votesP2[d.id] === 'super',
+        anySuper: votesP1[d.id] === 'super' || votesP2[d.id] === 'super',
+      }))
+      .sort((a, b) => b.score - a.score);
+  }, [allDates, votesP1, votesP2]);
+
+  const handleVote = (turn, dateId, choice) => {
+    setHistory((prev) => [...prev, { turn, dateId }]);
+    if (turn === 1) {
+      setVotesP1((prev) => ({ ...prev, [dateId]: choice }));
+    } else {
+      const nextP2 = { ...votesP2, [dateId]: choice };
+      setVotesP2(nextP2);
+      const p1Choice = votesP1[dateId];
+      if ((choice === 'yes' || choice === 'super') && (p1Choice === 'yes' || p1Choice === 'super')) {
+        confetti({
+          particleCount: choice === 'super' || p1Choice === 'super' ? 75 : 42,
+          spread: 70,
+          origin: { y: 0.65 },
+          colors: ['#6b2433', '#c86d5b', '#c99449', '#52735e'],
+        });
+        notify('У вас совпадение! ♥');
+      }
+    }
+  };
+
+  const handleUndo = () => {
+    const last = [...history].reverse().find((h) => h.turn === activeTurn);
+    if (!last) return;
+    setHistory((prev) => {
+      const idx = prev.lastIndexOf(last);
+      return idx >= 0 ? [...prev.slice(0, idx), ...prev.slice(idx + 1)] : prev;
+    });
+    if (activeTurn === 1) {
+      setVotesP1((prev) => {
+        const copy = { ...prev };
+        delete copy[last.dateId];
+        return copy;
+      });
+    } else {
+      setVotesP2((prev) => {
+        const copy = { ...prev };
+        delete copy[last.dateId];
+        return copy;
+      });
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    const payload = encodeSharePayload({
+      config,
+      customDates,
+      votesP1,
+      votesP2,
+    });
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const shareUrl = `${baseUrl}#s=${payload}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      notify(`Ссылка скопирована! Отправь её ${config.partner2Name}`);
+    } catch {
+      window.location.hash = `s=${payload}`;
+      notify('Ссылка обновлена в адресной строке — скопируй её из браузера');
+    }
+  };
+
+  const handleResetSession = () => {
+    setVotesP1({});
+    setVotesP2({});
+    setHistory([]);
+    setActiveTurn(1);
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    notify('Голоса сброшены — можно выбирать заново!');
+  };
+
+  const toggleQuickLike = (dateId) => {
+    const current = votesP1[dateId];
+    const next = current === 'yes' || current === 'super' ? undefined : 'yes';
+    setVotesP1((prev) => {
+      const copy = { ...prev };
+      if (next) copy[dateId] = next;
+      else delete copy[dateId];
+      return copy;
+    });
+  };
+
+  const resetFilters = () => {
+    setCategoryFilter('all');
+    setBudgetFilter('any');
+    setSettingFilter('any');
+    setEnergyFilter('any');
+  };
+
+  const hasActiveFilters =
+    categoryFilter !== 'all' ||
+    budgetFilter !== 'any' ||
+    settingFilter !== 'any' ||
+    energyFilter !== 'any';
+
+  if (!hydrated) return null;
+
+  // Show step-by-step Gmail Onboarding if not signed in (unless visiting via partner share link) or replaying tour
+  if ((!isSharedVisit && !currentAccount) || showTourReplay) {
+    return (
+      <>
+        <div className="grain-overlay" />
+        <OnboardingWizard
+          initialAccount={
+            currentAccount
+              ? { ...currentAccount, config, defaultCategory: categoryFilter, defaultBudget: budgetFilter }
+              : null
+          }
+          isTourReplay={showTourReplay}
+          onComplete={handleOnboardingComplete}
+          onLoginExisting={handleLoginExisting}
+          onCloseReplay={() => setShowTourReplay(false)}
+        />
+        {toast && <div className="toast">{toast}</div>}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="grain-overlay" />
+      <div className="app-shell">
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-mark">Asyla</span>
+            <span className="brand-sub">Ателье свиданий</span>
+          </div>
+
+          <nav className="nav-pills" aria-label="Разделы">
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'swipe' ? 'active' : ''}`}
+              onClick={() => setActiveTab('swipe')}
+            >
+              <Layers size={15} />
+              Выбрать вдвоём
+            </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'catalog' ? 'active' : ''}`}
+              onClick={() => setActiveTab('catalog')}
+            >
+              <Sparkles size={15} />
+              Каталог ({allDates.length})
+            </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'matches' ? 'active' : ''}`}
+              onClick={() => setActiveTab('matches')}
+            >
+              <Heart size={15} />
+              Совпадения
+              {matches.length > 0 && <span className="nav-badge">{matches.length}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'surprise' ? 'active' : ''}`}
+              onClick={() => setActiveTab('surprise')}
+            >
+              <Dices size={15} />
+              Колесо и сюрприз
+            </button>
+          </nav>
+
+          <button
+            type="button"
+            className="couple-chip"
+            onClick={() => setShowSettings(true)}
+            title="Аккаунт Gmail и настройки пары"
+          >
+            {currentAccount?.email ? (
+              <span className="account-avatar-mini">
+                {currentAccount.email.slice(0, 1).toUpperCase()}
+              </span>
+            ) : (
+              <Settings2 size={15} color="#6b2433" />
+            )}
+            <span>
+              {config.partner1Name} ♥ {config.partner2Name}
+            </span>
+          </button>
+        </header>
+
+        {/* Hero Section */}
+        <section className="hero-banner">
+          <div>
+            <div className="hero-kicker">
+              <Sparkles size={14} style={{ flexShrink: 0 }} /> Где свидание? Что за свидание? Зачем свидание? — Дракс
+            </div>
+            <h1 className="hero-title">
+              Куда пойдём на <em>наше</em> следующее свидание?
+            </h1>
+            <p className="hero-desc">
+              Свайпайте карточки как в любимом журнале: каждый отмечает, что откликается, а сайт бережно показывает только те идеи, где вы оба сказали «да».
+            </p>
+            <div className="hero-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setShowQuizModal(true)}
+              >
+                <SlidersHorizontal size={16} />
+                Быстрый подбор по настроению
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowAddModal(true)}
+              >
+                <Plus size={16} />
+                Добавить свою идею
+              </button>
+            </div>
+          </div>
+
+          <div className="hero-modes-card">
+            <button
+              type="button"
+              className={`mode-row ${playMode === 'same-device' ? 'selected' : ''}`}
+              onClick={() => {
+                setPlayMode('same-device');
+                setActiveTab('swipe');
+              }}
+            >
+              <div className="mode-icon">
+                <Smartphone size={18} />
+              </div>
+              <div>
+                <strong>На одном экране</strong>
+                <span>Сначала выбирает {config.partner1Name}, затем экран скрывает ответы — ход переходит к {config.partner2Name}.</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`mode-row ${playMode === 'link-share' ? 'selected' : ''}`}
+              onClick={() => {
+                setPlayMode('link-share');
+                setActiveTab('swipe');
+              }}
+            >
+              <div className="mode-icon">
+                <Send size={17} />
+              </div>
+              <div>
+                <strong>Отправить ссылкой в мессенджер</strong>
+                <span>Отметь варианты и скопируй персональную ссылку ({config.partner2Name}).</span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* Filter Strip */}
+        {activeTab !== 'matches' && (
+          <div className="filter-strip">
+            <div className="chip-group">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`filter-chip ${categoryFilter === cat.id ? 'active' : ''}`}
+                  onClick={() => setCategoryFilter(cat.id)}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="chip-group">
+              {[
+                ['any', 'Любой бюджет'],
+                ['1', '₽'],
+                ['2', '₽₽'],
+                ['3', '₽₽₽'],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`filter-chip ${budgetFilter === val ? 'active' : ''}`}
+                  onClick={() => setBudgetFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+
+              {hasActiveFilters && (
+                <button type="button" className="mini-btn" onClick={resetFilters}>
+                  Сбросить фильтры
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 1: Dual Swipe */}
+        {activeTab === 'swipe' && (
+          <SwipeDeck
+            dates={filteredDates}
+            config={config}
+            votesP1={votesP1}
+            votesP2={votesP2}
+            activeTurn={activeTurn}
+            playMode={playMode}
+            onVote={handleVote}
+            onUndo={handleUndo}
+            onPassDevice={() => setActiveTurn(2)}
+            onResetSession={handleResetSession}
+            onCopyShareLink={handleCopyShareLink}
+            onOpenMatches={() => setActiveTab('matches')}
+            onPickSingleDate={(d) => setTicketDate(d)}
+          />
+        )}
+
+        {/* TAB 2: Editorial Catalog */}
+        {activeTab === 'catalog' && (
+          <section>
+            <div className="matches-header">
+              <div>
+                <h2 className="section-heading">Коллекция идей</h2>
+                <p className="section-sub">
+                  Листайте вместе за чаем, добавляйте свои любимые места и оформляйте приглашения в один клик.
+                </p>
+              </div>
+              <button type="button" className="btn-primary" onClick={() => setShowAddModal(true)}>
+                <Plus size={16} />
+                Своя идея
+              </button>
+            </div>
+
+            <div className="catalog-grid">
+              {filteredDates.map((item) => {
+                const isLoved = votesP1[item.id] === 'yes' || votesP1[item.id] === 'super';
+                return (
+                  <article className="catalog-card" key={item.id}>
+                    <DateArtwork theme={item.artTheme} imageUrl={item.imageUrl} />
+                    <div className="catalog-card-body">
+                      <div className="card-meta-row">
+                        <span className="meta-pill accent">
+                          {CATEGORIES.find((c) => c.id === item.category)?.label}
+                        </span>
+                        <span className="meta-pill">{BUDGET_SYMBOLS[item.budget]}</span>
+                        <span className="meta-pill">{item.duration}</span>
+                      </div>
+                      <h3>{item.title}</h3>
+                      <p className="card-subtitle">{item.subtitle}</p>
+                      <p className="card-desc">{item.description}</p>
+                      {item.secretTouch && (
+                        <div className="card-secret-tip">
+                          <strong>Штрих:</strong> {item.secretTouch}
+                        </div>
+                      )}
+
+                      <div className="catalog-card-actions">
+                        <button
+                          type="button"
+                          className={`mini-btn ${isLoved ? 'loved' : ''}`}
+                          onClick={() => toggleQuickLike(item.id)}
+                        >
+                          <Heart size={14} fill={isLoved ? 'currentColor' : 'none'} />
+                          {isLoved ? 'В избранном' : 'Нравится'}
+                        </button>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {item.isCustom && (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              title="Удалить свою идею"
+                              onClick={() =>
+                                setCustomDates((prev) => prev.filter((c) => c.id !== item.id))
+                              }
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => setTicketDate(item)}
+                          >
+                            <Ticket size={14} />
+                            Билет
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 3: Matches */}
+        {activeTab === 'matches' && (
+          <section>
+            <div className="matches-header">
+              <div>
+                <h2 className="section-heading">Ваши совпадения</h2>
+                <p className="section-sub">
+                  Свидания, которые выбрали и {config.partner1Name}, и {config.partner2Name}. Выше всех — варианты со звёздочкой!
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
+                  <Send size={15} />
+                  Поделиться результатом
+                </button>
+                <button type="button" className="btn-primary" onClick={() => setActiveTab('swipe')}>
+                  Вернуться к карточкам
+                </button>
+              </div>
+            </div>
+
+            {matches.length === 0 ? (
+              <div className="panel-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
+                <Heart size={36} color="#c86d5b" style={{ marginBottom: 10 }} />
+                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 30, margin: '0 0 8px' }}>
+                  Пока нет общих мэтчей
+                </h3>
+                <p className="section-sub" style={{ maxWidth: 440, margin: '0 auto 20px' }}>
+                  Чтобы здесь появились совпадения, сначала оба партнёра должны проголосовать за карточки в разделе «Выбрать вдвоём».
+                </p>
+                <button type="button" className="btn-primary" onClick={() => setActiveTab('swipe')}>
+                  Перейти к выбору
+                </button>
+              </div>
+            ) : (
+              <div className="catalog-grid">
+                {matches.map((item) => (
+                  <article className="catalog-card" key={item.id}>
+                    <DateArtwork theme={item.artTheme} imageUrl={item.imageUrl} />
+                    <div className="catalog-card-body">
+                      <div className="card-meta-row">
+                        <span className={`match-badge ${item.anySuper ? 'super' : ''}`}>
+                          {item.bothSuper ? (
+                            <>
+                              <Star size={13} fill="currentColor" /> Идеальный мэтч ★★
+                            </>
+                          ) : item.anySuper ? (
+                            <>
+                              <Star size={13} fill="currentColor" /> Супер-мэтч ★
+                            </>
+                          ) : (
+                            <>
+                              <Heart size={13} fill="currentColor" /> Оба хотят
+                            </>
+                          )}
+                        </span>
+                        <span className="meta-pill">{BUDGET_SYMBOLS[item.budget]}</span>
+                      </div>
+                      <h3>{item.title}</h3>
+                      <p className="card-subtitle">{item.subtitle}</p>
+                      <p className="card-desc">{item.description}</p>
+                      <div className="catalog-card-actions">
+                        <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                          Лучше всего: {item.bestTime}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: '8px 14px', fontSize: 13 }}
+                          onClick={() => setTicketDate(item)}
+                        >
+                          <Ticket size={14} />
+                          Идём сюда!
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 4: Wheel & Scratch Card */}
+        {activeTab === 'surprise' && (
+          <RouletteAndScratch
+            dates={filteredDates}
+            config={config}
+            onSelectForTicket={(item) => setTicketDate(item)}
+            onEditSecret={() => setShowSettings(true)}
+          />
+        )}
+      </div>
+
+      {/* Modals */}
+      {ticketDate && (
+        <DateTicketModal
+          dateItem={ticketDate}
+          config={config}
+          onClose={() => setTicketDate(null)}
+          onNotify={notify}
+        />
+      )}
+
+      {showSettings && (
+        <CoupleSettingsModal
+          config={config}
+          accountEmail={currentAccount?.email}
+          onSave={(next) => {
+            setConfig(next);
+            if (currentAccount) {
+              const updated = { ...currentAccount, config: next };
+              saveAccountRecord(updated);
+              setCurrentAccount(updated);
+            }
+            notify('Настройки пары обновлены!');
+          }}
+          onReplayOnboarding={() => setShowTourReplay(true)}
+          onLogout={handleLogout}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showAddModal && (
+        <AddDateModal
+          onAdd={(newItem) => {
+            setCustomDates((prev) => [newItem, ...prev]);
+            notify(`Добавлено: «${newItem.title}»`);
+          }}
+          onClose={() => setShowAddModal(false)}
+        />
+      )}
+
+      {showQuizModal && (
+        <QuickQuizModal
+          onApply={({ setting, energy, budget }) => {
+            setSettingFilter(setting);
+            setEnergyFilter(energy);
+            setBudgetFilter(budget);
+            setCategoryFilter('all');
+            setActiveTab('swipe');
+            notify('Подборка собрана под ваше настроение!');
+          }}
+          onClose={() => setShowQuizModal(false)}
+        />
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
+    </>
+  );
+}

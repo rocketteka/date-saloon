@@ -1,0 +1,505 @@
+import React, { useState } from 'react';
+import { Copy, Download, LogOut, Mail, Sparkles, X } from 'lucide-react';
+import { CATEGORIES } from '../data/dates';
+
+export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
+  const [when, setWhen] = useState('В эту пятницу, 19:30');
+  const [place, setPlace] = useState('Напишу точный адрес за час до встречи');
+  const [note, setNote] = useState(dateItem.dressCode || 'Бери только хорошее настроение');
+
+  const copyTelegramText = async () => {
+    const text = [
+      `✨ Приглашение на свидание: ${dateItem.title}`,
+      `Для: ${config.partner2Name} (от ${config.partner1Name})`,
+      `🗓 Когда: ${when}`,
+      `📍 Где: ${place}`,
+      `💫 Заметка: ${note}`,
+      '',
+      dateItem.secretTouch ? `Маленький штрих: ${dateItem.secretTouch}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Текст приглашения скопирован для отправки!');
+    } catch {
+      onNotify('Не удалось скопировать автоматически — выдели текст вручную.');
+    }
+  };
+
+  const downloadTicketPng = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+
+    // Cream card background
+    ctx.fillStyle = '#FAF6F0';
+    ctx.fillRect(0, 0, 1080, 600);
+
+    // Subtle warm blush gradient band
+    const grad = ctx.createLinearGradient(0, 0, 1080, 600);
+    grad.addColorStop(0, '#FFFDF9');
+    grad.addColorStop(1, '#F3E3DC');
+    ctx.fillStyle = grad;
+    ctx.fillRect(28, 28, 1024, 544);
+
+    // Dashed editorial border
+    ctx.strokeStyle = '#6B2433';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.strokeRect(42, 42, 996, 516);
+    ctx.setLineDash([]);
+
+    // Top label
+    ctx.fillStyle = '#C86D5B';
+    ctx.font = '700 22px sans-serif';
+    ctx.fillText('ASYLA · ПРИГЛАШЕНИЕ НА СВИДАНИЕ', 80, 102);
+
+    ctx.fillStyle = '#685559';
+    ctx.font = '600 22px sans-serif';
+    ctx.fillText(`${config.partner1Name}  ♥  ${config.partner2Name}`, 80, 146);
+
+    // Title wrapping
+    ctx.fillStyle = '#251519';
+    ctx.font = '600 54px Georgia, serif';
+    const words = dateItem.title.split(' ');
+    let line = '';
+    let y = 228;
+    words.forEach((word) => {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > 900) {
+        ctx.fillText(line, 80, y);
+        line = word;
+        y += 62;
+      } else {
+        line = test;
+      }
+    });
+    if (line) ctx.fillText(line, 80, y);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(37, 21, 25, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(80, 385);
+    ctx.lineTo(1000, 385);
+    ctx.stroke();
+
+    // Details
+    ctx.fillStyle = '#988689';
+    ctx.font = '700 18px sans-serif';
+    ctx.fillText('КОГДА', 80, 428);
+    ctx.fillText('ГДЕ', 520, 428);
+    ctx.fillText('ЗАМЕТКА / ДРЕСС-КОД', 80, 500);
+
+    ctx.fillStyle = '#251519';
+    ctx.font = '600 24px sans-serif';
+    ctx.fillText(when.slice(0, 36), 80, 460);
+    ctx.fillText(place.slice(0, 38), 520, 460);
+    ctx.fillText(note.slice(0, 74), 80, 532);
+
+    const link = document.createElement('a');
+    link.download = `date-ticket-${dateItem.id}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    onNotify('Билет-открытка сохранён в PNG!');
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Билет на свидание</h3>
+          <button type="button" className="icon-close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="ticket-card">
+          <div className="ticket-top">
+            <span>Invitation · Asyla</span>
+            <span>{config.partner1Name} ♥ {config.partner2Name}</span>
+          </div>
+          <h4 className="ticket-title">{dateItem.title}</h4>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-secondary)' }}>
+            {dateItem.subtitle}
+          </p>
+          <div className="ticket-grid">
+            <div>
+              <span>Когда</span>
+              <strong>{when}</strong>
+            </div>
+            <div>
+              <span>Где</span>
+              <strong>{place}</strong>
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <span>Дресс-код / заметка</span>
+              <strong>{note}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="field-group">
+          <label>Дата и время</label>
+          <input className="field-input" value={when} onChange={(e) => setWhen(e.target.value)} />
+        </div>
+        <div className="field-group">
+          <label>Локация</label>
+          <input className="field-input" value={place} onChange={(e) => setPlace(e.target.value)} />
+        </div>
+        <div className="field-group">
+          <label>Маленькая подсказка (дресс-код или настроение)</label>
+          <input className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+          <button type="button" className="btn-primary" onClick={downloadTicketPng}>
+            <Download size={16} />
+            Скачать билет (PNG)
+          </button>
+          <button type="button" className="btn-secondary" onClick={copyTelegramText}>
+            <Copy size={16} />
+            Скопировать текст
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CoupleSettingsModal({
+  config,
+  accountEmail,
+  onSave,
+  onReplayOnboarding,
+  onLogout,
+  onClose,
+}) {
+  const [p1, setP1] = useState(config.partner1Name);
+  const [p2, setP2] = useState(config.partner2Name);
+  const [city, setCity] = useState(config.city || '');
+  const [bonus, setBonus] = useState(config.secretBonus);
+  const [msg, setMsg] = useState(config.secretMessage);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave({
+      partner1Name: p1.trim() || 'Я',
+      partner2Name: p2.trim() || 'Ты',
+      city: city.trim(),
+      secretBonus: bonus.trim() || config.secretBonus,
+      secretMessage: msg.trim() || config.secretMessage,
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Аккаунт и настройки</h3>
+          <button type="button" className="icon-close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        {accountEmail && (
+          <div className="status-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <Mail size={16} color="#7a213b" />
+              <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {accountEmail}
+              </span>
+            </div>
+            <button type="button" className="mini-btn" onClick={onLogout}>
+              <LogOut size={13} />
+              Выйти
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="field-group">
+              <label>Твоё имя (Партнёр 1)</label>
+              <input className="field-input" value={p1} onChange={(e) => setP1(e.target.value)} />
+            </div>
+            <div className="field-group">
+              <label>Имя девушки (Партнёр 2)</label>
+              <input className="field-input" value={p2} onChange={(e) => setP2(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label>Город / любимый район</label>
+            <input
+              className="field-input"
+              placeholder="Например: Алматы · Центр"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+          </div>
+
+          <div className="field-group">
+            <label>Заголовок секретного купона (под фольгой)</label>
+            <input className="field-input" value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label>Текст личного послания в скретч-открытке</label>
+            <textarea className="field-textarea" value={msg} onChange={(e) => setMsg(e.target.value)} />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+              Сохранить настройки
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() => {
+                onClose();
+                onReplayOnboarding();
+              }}
+            >
+              <Sparkles size={15} />
+              Пройти онбординг-обзор заново
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function AddDateModal({ onAdd, onClose }) {
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [category, setCategory] = useState('romantic');
+  const [budget, setBudget] = useState(2);
+  const [duration, setDuration] = useState('2 ч');
+  const [setting, setSetting] = useState('out');
+  const [description, setDescription] = useState('');
+  const [secretTouch, setSecretTouch] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onAdd({
+      id: `custom-${Date.now()}`,
+      title: title.trim(),
+      subtitle: subtitle.trim() || 'Ваша особенная идея для двоих',
+      category,
+      budget: Number(budget),
+      duration: duration.trim() || 'Вечер',
+      setting,
+      energy: 'chill',
+      bestTime: 'Любое удобное время',
+      dressCode: 'На ваш вкус',
+      description:
+        description.trim() ||
+        'Своя авторская идея свидания, добавленная специально в вашу личную подборку.',
+      secretTouch: secretTouch.trim(),
+      imageUrl: imageUrl.trim(),
+      artTheme: 'custom-spark',
+      isCustom: true,
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Добавить свою идею</h3>
+          <button type="button" className="icon-close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <div className="field-group">
+            <label>Название свидания *</label>
+            <input
+              required
+              className="field-input"
+              placeholder="Например: Прогулка на катере по каналу"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label>Короткий слоган</label>
+            <input
+              className="field-input"
+              placeholder="Блики на воде, ветер и любимый кофе"
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="field-group">
+              <label>Категория</label>
+              <select className="field-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field-group">
+              <label>Бюджет</label>
+              <select className="field-select" value={budget} onChange={(e) => setBudget(e.target.value)}>
+                <option value={1}>₽ · Недорого</option>
+                <option value={2}>₽₽ · Средний</option>
+                <option value={3}>₽₽₽ · Особый повод</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="field-group">
+              <label>Формат</label>
+              <select className="field-select" value={setting} onChange={(e) => setSetting(e.target.value)}>
+                <option value="out">Куда-то пойти</option>
+                <option value="in">Остаться дома</option>
+              </select>
+            </div>
+            <div className="field-group">
+              <label>Длительность</label>
+              <input className="field-input" value={duration} onChange={(e) => setDuration(e.target.value)} />
+            </div>
+          </div>
+          <div className="field-group">
+            <label>Описание</label>
+            <textarea
+              className="field-textarea"
+              placeholder="Что будете делать и какая атмосфера?"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label>Маленький штрих (необязательно)</label>
+            <input
+              className="field-input"
+              placeholder="Секретная деталь, которая сделает вечер особенным"
+              value={secretTouch}
+              onChange={(e) => setSecretTouch(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label>Ссылка на фото места (необязательно)</label>
+            <input
+              className="field-input"
+              placeholder="https://..."
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+            Добавить в нашу подборку
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function QuickQuizModal({ onApply, onClose }) {
+  const [setting, setSetting] = useState('any');
+  const [energy, setEnergy] = useState('any');
+  const [budget, setBudget] = useState('any');
+
+  const apply = () => {
+    onApply({ setting, energy, budget });
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Подбор за 10 секунд</h3>
+          <button type="button" className="icon-close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="field-group">
+          <label>1. Хотим выйти из дома или остаться в уюте?</label>
+          <div className="chip-group">
+            {[
+              ['any', 'Не важно'],
+              ['out', 'Куда-то пойти'],
+              ['in', 'Дома вдвоём'],
+            ].map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                className={`filter-chip ${setting === val ? 'active' : ''}`}
+                onClick={() => setSetting(val)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-group">
+          <label>2. Какой уровень энергии сегодня?</label>
+          <div className="chip-group">
+            {[
+              ['any', 'Любой'],
+              ['chill', 'Спокойно и расслабленно'],
+              ['active', 'Активно и с драйвом'],
+            ].map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                className={`filter-chip ${energy === val ? 'active' : ''}`}
+                onClick={() => setEnergy(val)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-group">
+          <label>3. Комфортный бюджет</label>
+          <div className="chip-group">
+            {[
+              ['any', 'Любой'],
+              ['1', '₽ · До минимума'],
+              ['2', '₽₽ · Средний'],
+              ['3', '₽₽₽ · Особый вечер'],
+            ].map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                className={`filter-chip ${budget === val ? 'active' : ''}`}
+                onClick={() => setBudget(val)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="btn-primary"
+          style={{ width: '100%', justifyContent: 'center', marginTop: 12 }}
+          onClick={apply}
+        >
+          <Sparkles size={16} />
+          Собрать колоду под это настроение
+        </button>
+      </div>
+    </div>
+  );
+}
