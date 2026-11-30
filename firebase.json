@@ -9,9 +9,9 @@
       "emailPassword": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "Asyla",
-        "supportEmail": "rocket.teka@gmail.com",
+        "supportEmail": "phoenix.pvl@gmail.com",
         "authorizedRedirectUris": [
-          "https://asyla-date-saloon.firebaseapp.com/__/auth/handler",
+          "https://asyla-date-saloon-db74d.firebaseapp.com/__/auth/handler",
           "https://rocketteka.github.io/date-saloon",
           "http://localhost:5173"
         ]
