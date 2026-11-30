@@ -37,6 +37,7 @@ import {
   deleteDateFromFirestore,
   ensureGuestAuth,
   getUserProfile,
+  joinCoupleByInviteCode,
   logoutFirebase,
   saveCoupleSession,
   saveUserProfile,
@@ -63,13 +64,22 @@ function parseSharedCoupleId(hashStr) {
   return match ? match[1] : '';
 }
 
+function parseInviteCoupleId(hashStr) {
+  if (!hashStr) return '';
+  const match = hashStr.match(/invite=([A-Za-z0-9_\-]+)/);
+  return match ? match[1] : '';
+}
+
 export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [isSharedVisit, setIsSharedVisit] = useState(false);
   const [currentAccount, setCurrentAccount] = useState(null);
   const [onboardingStepOverride, setOnboardingStepOverride] = useState(null);
+  const [pendingInviteCode, setPendingInviteCode] = useState('');
   const [showTourReplay, setShowTourReplay] = useState(false);
   const [activeCoupleId, setActiveCoupleId] = useState('');
+  const [partnerRole, setPartnerRole] = useState(1);
+  const [linkedPartnerEmail, setLinkedPartnerEmail] = useState('');
 
   const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise
   const [playMode, setPlayMode] = useState('same-device'); // same-device | link-share
@@ -140,10 +150,16 @@ export default function App() {
     }
 
     if (isFirebaseConfigured) {
+      const inviteCodeInUrl = parseInviteCoupleId(window.location.hash);
+      if (inviteCodeInUrl) {
+        setPendingInviteCode(inviteCodeInUrl);
+      }
+
       const unsub = subscribeAuth(async (user) => {
         if (!user || user.isAnonymous) {
           setCurrentAccount(null);
           setActiveCoupleId('');
+          setLinkedPartnerEmail('');
           setOnboardingStepOverride(null);
           setHydrated(true);
           return;
@@ -155,11 +171,28 @@ export default function App() {
         }
 
         try {
+          if (inviteCodeInUrl) {
+            const joined = await joinCoupleByInviteCode(inviteCodeInUrl, user, DEFAULT_CONFIG);
+            const refreshedProfile = await getUserProfile(user.uid);
+            setCurrentAccount(refreshedProfile || { uid: user.uid, email: user.email, activeCoupleId: joined.coupleId, partnerRole: joined.role });
+            setActiveCoupleId(joined.coupleId);
+            setPartnerRole(joined.role);
+            setActiveTurn(joined.role === 2 ? 2 : 1);
+            setPendingInviteCode('');
+            if (joined.coupleData?.config) setConfig({ ...DEFAULT_CONFIG, ...joined.coupleData.config });
+            window.history.replaceState(null, '', window.location.pathname);
+            notify('Вы привязались к общей паре! Каталог синхронизирован ♥');
+            return;
+          }
+
           const profile = await getUserProfile(user.uid);
           if (profile?.onboardingDone) {
             const cId = profile.activeCoupleId || `c_${user.uid.slice(0, 12)}`;
+            const role = profile.partnerRole || 1;
             setCurrentAccount(profile);
             setActiveCoupleId(cId);
+            setPartnerRole(role);
+            if (role === 2) setActiveTurn(2);
             setOnboardingStepOverride(null);
             if (profile.config) setConfig({ ...DEFAULT_CONFIG, ...profile.config });
             if (profile.defaultCategory) setCategoryFilter(profile.defaultCategory);
@@ -231,7 +264,12 @@ export default function App() {
       if (session.dateOverrides) setDateOverrides(session.dateOverrides);
       if (session.votesP1) setVotesP1(session.votesP1);
       if (session.votesP2) setVotesP2(session.votesP2);
-      if (!isSharedVisit && session.activeTurn) setActiveTurn(session.activeTurn);
+      setLinkedPartnerEmail(
+        partnerRole === 2 ? session.ownerEmail || '' : session.partnerEmail || ''
+      );
+      if (!isSharedVisit && partnerRole !== 2 && session.activeTurn) {
+        setActiveTurn(session.activeTurn);
+      }
       if (!isSharedVisit && session.playMode) setPlayMode(session.playMode);
     });
 
@@ -239,7 +277,7 @@ export default function App() {
       unsubDates();
       unsubCouple();
     };
-  }, [activeCoupleId, isSharedVisit]);
+  }, [activeCoupleId, isSharedVisit, partnerRole]);
 
   // Persist to localStorage in local fallback mode
   useEffect(() => {
@@ -279,8 +317,9 @@ export default function App() {
       try {
         await seedCatalogDatesIfEmpty();
         await saveUserProfile(uid, {
-          email: record.email,
+          email: (record.email || '').trim().toLowerCase(),
           activeCoupleId: cId,
+          partnerRole: 1,
           defaultCategory: record.defaultCategory,
           defaultBudget: record.defaultBudget,
           config: record.config,
@@ -288,10 +327,11 @@ export default function App() {
         });
         await saveCoupleSession(cId, {
           ownerUid: uid,
-          ownerEmail: record.email,
+          ownerEmail: (record.email || '').trim().toLowerCase(),
           config: record.config,
         });
         setActiveCoupleId(cId);
+        setPartnerRole(1);
       } catch {
         notify('Не удалось сохранить профиль в Firebase — проверь правила Firestore.');
       }
@@ -316,11 +356,55 @@ export default function App() {
     notify(`Добро пожаловать, ${record.config.partner1Name}! Аккаунт ${record.email} готов ♥`);
   };
 
+  const handleJoinByInvite = async (inviteCode, userOverride = null) => {
+    const activeUser = userOverride?.uid
+      ? userOverride
+      : currentAccount?.uid
+        ? { uid: currentAccount.uid, email: currentAccount.email }
+        : null;
+    if (!activeUser?.uid) {
+      throw new Error('Сначала войди в аккаунт.');
+    }
+    const joined = await joinCoupleByInviteCode(inviteCode, activeUser, config);
+    const refreshedProfile = await getUserProfile(activeUser.uid);
+    setCurrentAccount(
+      refreshedProfile || {
+        uid: activeUser.uid,
+        email: activeUser.email,
+        activeCoupleId: joined.coupleId,
+        partnerRole: joined.role,
+      }
+    );
+    setActiveCoupleId(joined.coupleId);
+    setPartnerRole(joined.role);
+    setActiveTurn(joined.role === 2 ? 2 : 1);
+    setPendingInviteCode('');
+    setOnboardingStepOverride(null);
+    setShowTourReplay(false);
+    setShowSettings(false);
+    if (joined.coupleData?.config) {
+      setConfig({ ...DEFAULT_CONFIG, ...joined.coupleData.config });
+    }
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    confetti({
+      particleCount: 55,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#7a213b', '#d45d79', '#c98a2c'],
+    });
+    notify('Вы привязались к общей паре! Общий каталог открыт ♥');
+  };
+
   const handleLoginExisting = (acc) => {
     if (isFirebaseConfigured) {
       const cId = acc.activeCoupleId || (acc.uid ? `c_${acc.uid.slice(0, 12)}` : '');
+      const role = acc.partnerRole || 1;
       setCurrentAccount(acc);
       if (cId) setActiveCoupleId(cId);
+      setPartnerRole(role);
+      if (role === 2) setActiveTurn(2);
       if (acc.config) setConfig({ ...DEFAULT_CONFIG, ...acc.config });
       setCategoryFilter(acc.defaultCategory || 'all');
       setBudgetFilter(acc.defaultBudget || 'any');
@@ -359,6 +443,8 @@ export default function App() {
     }
     setCurrentAccount(null);
     setActiveCoupleId('');
+    setPartnerRole(1);
+    setLinkedPartnerEmail('');
     setShowSettings(false);
     setShowTourReplay(false);
     setOnboardingStepOverride(null);
@@ -487,13 +573,20 @@ export default function App() {
   };
 
   const toggleQuickLike = (dateId) => {
-    const current = votesP1[dateId];
+    const isPartnerTwo = partnerRole === 2;
+    const sourceVotes = isPartnerTwo ? votesP2 : votesP1;
+    const current = sourceVotes[dateId];
     const next = current === 'yes' || current === 'super' ? undefined : 'yes';
-    const copy = { ...votesP1 };
+    const copy = { ...sourceVotes };
     if (next) copy[dateId] = next;
     else delete copy[dateId];
-    setVotesP1(copy);
-    syncCouplePatch({ votesP1: copy });
+    if (isPartnerTwo) {
+      setVotesP2(copy);
+      syncCouplePatch({ votesP2: copy });
+    } else {
+      setVotesP1(copy);
+      syncCouplePatch({ votesP1: copy });
+    }
   };
 
   const resetFilters = () => {
@@ -523,7 +616,9 @@ export default function App() {
           }
           isTourReplay={showTourReplay}
           startAtStep={onboardingStepOverride}
+          inviteCodeFromUrl={pendingInviteCode}
           onComplete={handleOnboardingComplete}
+          onJoinByInvite={handleJoinByInvite}
           onLoginExisting={handleLoginExisting}
           onCloseReplay={() => setShowTourReplay(false)}
         />
@@ -750,7 +845,8 @@ export default function App() {
 
             <div className="catalog-grid">
               {filteredDates.map((item) => {
-                const isLoved = votesP1[item.id] === 'yes' || votesP1[item.id] === 'super';
+                const activeLikesMap = partnerRole === 2 ? votesP2 : votesP1;
+                const isLoved = activeLikesMap[item.id] === 'yes' || activeLikesMap[item.id] === 'super';
                 return (
                   <article className="catalog-card" key={item.id}>
                     <DateArtwork theme={item.artTheme} imageUrl={item.imageUrl} />
@@ -931,6 +1027,9 @@ export default function App() {
         <CoupleSettingsModal
           config={config}
           accountEmail={currentAccount?.email}
+          activeCoupleId={activeCoupleId}
+          partnerRole={partnerRole}
+          linkedPartnerEmail={linkedPartnerEmail}
           firebaseActive={isFirebaseConfigured}
           onSave={(next) => {
             setConfig(next);
@@ -944,8 +1043,10 @@ export default function App() {
             }
             notify('Настройки пары обновлены!');
           }}
+          onJoinByInviteCode={(code) => handleJoinByInvite(code)}
           onReplayOnboarding={() => setShowTourReplay(true)}
           onLogout={handleLogout}
+          onNotify={notify}
           onClose={() => setShowSettings(false)}
         />
       )}

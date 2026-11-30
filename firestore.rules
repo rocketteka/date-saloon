@@ -12,6 +12,7 @@ rules_version = '2';
 //   - uid: string (required, immutable, == userId, max 128 chars)
 //   - email: string (required, immutable, valid email, max 254 chars)
 //   - activeCoupleId: string (required, 1..64 chars)
+//   - partnerRole: int (optional, 1 | 2)
 //   - defaultCategory: string (required, enum: 'all'|'romantic'|'food'|'art'|'adventure'|'home')
 //   - defaultBudget: string (required, enum: 'any'|'1'|'2'|'3')
 //   - config: map (required, partner1Name/partner2Name/city/secretBonus/secretMessage)
@@ -42,8 +43,8 @@ rules_version = '2';
 //   - imageUrl: string (optional, '' or http/https URL, max 500 chars)
 //   - isCustom: bool (optional, true)
 //   - isSystem: bool (required, immutable, false)
-//   - ownerUid: string (required, immutable, == request.auth.uid, max 128 chars)
-//   - coupleId: string | null (optional, 1..64 chars if non-null)
+//   - ownerUid: string (required, immutable, == request.auth.uid on create, 1..128 chars)
+//   - coupleId: string | null (optional, 1..64 chars without '/' if non-null)
 //   - createdAt: timestamp (required, immutable, recent server timestamp on create)
 //   - updatedAt: timestamp (optional, recent server timestamp)
 //
@@ -52,6 +53,8 @@ rules_version = '2';
 // Fields:
 //   - ownerUid: string (required, immutable, == creator's UID, max 128 chars)
 //   - ownerEmail: string (optional, immutable, valid email, max 254 chars)
+//   - partnerUid: string | null (optional, claimable once by second signed-in user, 1..128 chars)
+//   - partnerEmail: string | null (optional, '', null, or valid email, max 254 chars)
 //   - config: map (required, partner1Name/partner2Name/city/secretBonus/secretMessage)
 //   - votesP1: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
 //   - votesP2: map (optional, max 300 entries, values in ['yes', 'no', 'super'])
@@ -95,6 +98,13 @@ service cloud.firestore {
       return isSignedInUser() && isOwner(userId);
     }
 
+    // Check if signed-in user is either the couple owner or the linked partner
+    function isCoupleMember(coupleData) {
+      return isSignedInUser() &&
+             (coupleData.ownerUid == request.auth.uid ||
+              ('partnerUid' in coupleData && coupleData.partnerUid == request.auth.uid));
+    }
+
     // Verify UID hasn't been tampered with on create
     function uidUnchanged() {
       return !('uid' in request.resource.data) ||
@@ -127,6 +137,11 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    // Validate couple document ID format (no path separator)
+    function isValidCoupleId(id) {
+      return isValidString(id, 1, 64) && !id.matches('.*[/].*');
+    }
+
     // Validate URL format (must start with https:// or http://)
     function isValidUrl(url) {
       return url is string &&
@@ -148,6 +163,33 @@ service cloud.firestore {
              time <= request.time;
     }
 
+    // Check if signed-in user can manage (update/delete) a custom date
+    function canManageCustomDate(dateData) {
+      return isSignedInUser() &&
+             dateData.isSystem == false &&
+             (
+               dateData.ownerUid == request.auth.uid ||
+               (
+                 'coupleId' in dateData &&
+                 dateData.coupleId != null &&
+                 isValidCoupleId(dateData.coupleId) &&
+                 exists(/databases/$(database)/documents/couples/$(dateData.coupleId)) &&
+                 isCoupleMember(get(/databases/$(database)/documents/couples/$(dateData.coupleId)).data)
+               )
+             );
+    }
+
+    // Ensure non-null coupleId on a custom date references a couple the caller belongs to
+    function isValidCoupleRefOnDate(data) {
+      return !('coupleId' in data) ||
+             data.coupleId == null ||
+             (
+               isValidCoupleId(data.coupleId) &&
+               exists(/databases/$(database)/documents/couples/$(data.coupleId)) &&
+               isCoupleMember(get(/databases/$(database)/documents/couples/$(data.coupleId)).data)
+             );
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -165,7 +207,7 @@ service cloud.firestore {
 
     function isValidUser(data, userId) {
       return hasOnlyAllowedFields([
-               'uid', 'email', 'activeCoupleId', 'defaultCategory',
+               'uid', 'email', 'activeCoupleId', 'partnerRole', 'defaultCategory',
                'defaultBudget', 'config', 'onboardingDone', 'updatedAt'
              ]) &&
              hasRequiredFields([
@@ -175,6 +217,7 @@ service cloud.firestore {
              isValidString(data.uid, 1, 128) && data.uid == userId &&
              isValidEmail(data.email) &&
              isValidString(data.activeCoupleId, 1, 64) &&
+             (!('partnerRole' in data) || (data.partnerRole is int && data.partnerRole in [1, 2])) &&
              data.defaultCategory in ['all', 'romantic', 'food', 'art', 'adventure', 'home'] &&
              data.defaultBudget in ['any', '1', '2', '3'] &&
              isValidConfig(data.config) &&
@@ -216,7 +259,7 @@ service cloud.firestore {
              isRecent(data.createdAt);
     }
 
-    function isValidCustomDate(data, dateId) {
+    function isValidCustomDate(data, dateId, isCreate) {
       return hasOnlyAllowedFields([
                'id', 'title', 'subtitle', 'category', 'budget', 'duration',
                'setting', 'energy', 'bestTime', 'dressCode', 'description',
@@ -230,8 +273,9 @@ service cloud.firestore {
              ]) &&
              data.isSystem == false &&
              (!('isCustom' in data) || data.isCustom == true) &&
-             isValidString(data.ownerUid, 1, 128) && data.ownerUid == request.auth.uid &&
-             (!('coupleId' in data) || data.coupleId == null || isValidString(data.coupleId, 1, 64)) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             (!isCreate || data.ownerUid == request.auth.uid) &&
+             (!('coupleId' in data) || data.coupleId == null || isValidCoupleId(data.coupleId)) &&
              (!('imageUrl' in data) || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
              (!('updatedAt' in data) || isRecent(data.updatedAt)) &&
              isValidDateCore(data, dateId);
@@ -245,12 +289,15 @@ service cloud.firestore {
 
     function isValidCouple(data) {
       return hasOnlyAllowedFields([
-               'ownerUid', 'ownerEmail', 'config', 'votesP1',
-               'votesP2', 'dateOverrides', 'activeTurn', 'playMode', 'updatedAt'
+               'ownerUid', 'ownerEmail', 'partnerUid', 'partnerEmail',
+               'config', 'votesP1', 'votesP2', 'dateOverrides',
+               'activeTurn', 'playMode', 'updatedAt'
              ]) &&
              hasRequiredFields(['ownerUid', 'config', 'updatedAt']) &&
              isValidString(data.ownerUid, 1, 128) &&
              (!('ownerEmail' in data) || isValidEmail(data.ownerEmail)) &&
+             (!('partnerUid' in data) || data.partnerUid == null || isValidString(data.partnerUid, 1, 128)) &&
+             (!('partnerEmail' in data) || data.partnerEmail == null || data.partnerEmail == '' || isValidEmail(data.partnerEmail)) &&
              isValidConfig(data.config) &&
              (!('votesP1' in data) || isValidVotesMap(data.votesP1)) &&
              (!('votesP2' in data) || isValidVotesMap(data.votesP2)) &&
@@ -277,7 +324,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Date catalog (system seed items + user-created custom dates)
+    // Date catalog (system seed items + couple custom dates)
     match /dates/{dateId} {
       allow read: if isAuthenticated();
 
@@ -285,37 +332,54 @@ service cloud.firestore {
                        (
                          (!exists(/databases/$(database)/documents/dates/$(dateId)) &&
                           isValidSystemDate(request.resource.data, dateId)) ||
-                         (isValidCustomDate(request.resource.data, dateId) &&
+                         (isValidCustomDate(request.resource.data, dateId, true) &&
+                          isValidCoupleRefOnDate(request.resource.data) &&
                           isRecent(request.resource.data.createdAt))
                        );
 
-      allow update: if isSignedInUser() &&
-                       resource.data.isSystem == false &&
-                       resource.data.ownerUid == request.auth.uid &&
+      allow update: if canManageCustomDate(resource.data) &&
                        areImmutableFieldsUnchanged(['id', 'isSystem', 'ownerUid', 'createdAt']) &&
-                       isValidCustomDate(request.resource.data, dateId);
+                       isValidCustomDate(request.resource.data, dateId, false) &&
+                       (areImmutableFieldsUnchanged(['coupleId']) || isValidCoupleRefOnDate(request.resource.data));
 
-      allow delete: if isSignedInUser() &&
-                       resource.data.isSystem == false &&
-                       resource.data.ownerUid == request.auth.uid;
+      allow delete: if canManageCustomDate(resource.data);
     }
 
-    // Shared couple session state (votes, config, turn)
+    // Shared couple session state (votes, config, turn, partner link)
     match /couples/{coupleId} {
-      // Single-doc get allowed for any authenticated user (including anonymous #c=<coupleId> guests);
-      // collection listing restricted to the couple's owner to prevent email/config enumeration.
+      // Single-doc get allowed for any authenticated user (including anonymous #c=<coupleId> guests
+      // and signed-in partners claiming an invite code); collection listing restricted to members.
       allow get: if isAuthenticated();
-      allow list: if isSignedInUser() && resource.data.ownerUid == request.auth.uid;
+      allow list: if isCoupleMember(resource.data);
 
       allow create: if isSignedInUser() &&
-                       coupleId.size() >= 1 && coupleId.size() <= 64 &&
+                       isValidCoupleId(coupleId) &&
                        request.resource.data.ownerUid == request.auth.uid &&
+                       (!('partnerUid' in request.resource.data) || request.resource.data.partnerUid == null) &&
+                       (!('partnerEmail' in request.resource.data) ||
+                        request.resource.data.partnerEmail == null ||
+                        request.resource.data.partnerEmail == '') &&
                        isValidCouple(request.resource.data);
 
       allow update: if isValidCouple(request.resource.data) &&
                        areImmutableFieldsUnchanged(['ownerUid', 'ownerEmail']) &&
                        (
-                         (isSignedInUser() && resource.data.ownerUid == request.auth.uid) ||
+                         // (a) Owner or already-linked partner updating session state
+                         (isCoupleMember(resource.data) &&
+                          areImmutableFieldsUnchanged(['partnerUid', 'partnerEmail'])) ||
+                         // (b) Second signed-in user claiming an unclaimed invite code once
+                         (isSignedInUser() &&
+                          resource.data.ownerUid != request.auth.uid &&
+                          (!('partnerUid' in resource.data) || resource.data.partnerUid == null) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'partnerEmail', 'updatedAt']) &&
+                          request.resource.data.partnerUid == request.auth.uid &&
+                          (!('partnerEmail' in request.resource.data) ||
+                           request.resource.data.partnerEmail == null ||
+                           request.resource.data.partnerEmail == '' ||
+                           !('email' in request.auth.token) ||
+                           !(request.auth.token.email is string) ||
+                           request.resource.data.partnerEmail.lower() == request.auth.token.email.lower())) ||
+                         // (c) Guest voting via #c= link (votesP2 + updatedAt only)
                          (isAuthenticated() &&
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votesP2', 'updatedAt']))
                        );

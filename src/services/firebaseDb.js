@@ -137,6 +137,64 @@ export async function saveCoupleSession(coupleId, data) {
   );
 }
 
+export async function getCoupleSession(coupleId) {
+  if (!db || !coupleId) return null;
+  const snap = await getDoc(doc(db, 'couples', coupleId));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+export async function joinCoupleByInviteCode(rawCode, user, fallbackConfig) {
+  if (!db || !user?.uid) {
+    throw new Error('Firebase не подключён');
+  }
+  const coupleId = (rawCode || '').trim();
+  if (!coupleId) {
+    throw new Error('Введи Invite Code');
+  }
+  const coupleRef = doc(db, 'couples', coupleId);
+  const snap = await getDoc(coupleRef);
+  if (!snap.exists()) {
+    throw new Error('Пара с таким Invite Code не найдена. Проверь код.');
+  }
+
+  const coupleData = snap.data();
+  const isOwner = coupleData.ownerUid === user.uid;
+  const alreadyLinkedToMe = coupleData.partnerUid === user.uid;
+
+  if (!isOwner && !alreadyLinkedToMe) {
+    if (coupleData.partnerUid && coupleData.partnerUid !== user.uid) {
+      throw new Error('К этому коду уже привязан другой партнёр.');
+    }
+    await setDoc(
+      coupleRef,
+      {
+        partnerUid: user.uid,
+        partnerEmail: (user.email || '').trim().toLowerCase(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }
+
+  const role = isOwner ? 1 : 2;
+  const mergedConfig = coupleData.config || fallbackConfig;
+  await saveUserProfile(user.uid, {
+    email: (user.email || '').trim().toLowerCase(),
+    activeCoupleId: coupleId,
+    partnerRole: role,
+    defaultCategory: 'all',
+    defaultBudget: 'any',
+    config: mergedConfig,
+    onboardingDone: true,
+  });
+
+  return {
+    coupleId,
+    role,
+    coupleData: { id: coupleId, ...coupleData, partnerUid: isOwner ? coupleData.partnerUid : user.uid },
+  };
+}
+
 export function subscribeCoupleSession(coupleId, onUpdate) {
   if (!db || !coupleId) return () => {};
   return onSnapshot(doc(db, 'couples', coupleId), (snap) => {

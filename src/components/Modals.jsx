@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Download, LogOut, Mail, Sparkles, Wand2, X } from 'lucide-react';
+import { Check, Copy, Download, Link2, LogOut, Mail, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
 import { CATEGORIES } from '../data/dates';
 import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
 
@@ -174,10 +174,15 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
 export function CoupleSettingsModal({
   config,
   accountEmail,
+  activeCoupleId,
+  partnerRole,
+  linkedPartnerEmail,
   firebaseActive,
   onSave,
+  onJoinByInviteCode,
   onReplayOnboarding,
   onLogout,
+  onNotify,
   onClose,
 }) {
   const [p1, setP1] = useState(config.partner1Name);
@@ -185,6 +190,36 @@ export function CoupleSettingsModal({
   const [city, setCity] = useState(config.city || '');
   const [bonus, setBonus] = useState(config.secretBonus);
   const [msg, setMsg] = useState(config.secretMessage);
+  const [inviteInput, setInviteInput] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState('');
+
+  const inviteUrl = activeCoupleId
+    ? `${window.location.origin}${window.location.pathname}#invite=${activeCoupleId}`
+    : '';
+
+  const copyText = async (text, successMsg) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify?.(successMsg);
+    } catch {
+      onNotify?.('Не удалось скопировать — выдели и скопируй вручную.');
+    }
+  };
+
+  const handleJoinSubmit = async () => {
+    if (!inviteInput.trim() || joining || !onJoinByInviteCode) return;
+    setJoining(true);
+    setJoinError('');
+    try {
+      await onJoinByInviteCode(inviteInput.trim());
+      setInviteInput('');
+    } catch (err) {
+      setJoinError(err?.message || 'Не удалось привязаться по коду.');
+    } finally {
+      setJoining(false);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -223,11 +258,86 @@ export function CoupleSettingsModal({
           </div>
         )}
 
-        <div className="status-box" style={{ marginBottom: 16, fontSize: 12.5 }}>
+        <div className="status-box" style={{ marginBottom: 14, fontSize: 12.5 }}>
           {firebaseActive
             ? '● Облачная база Firebase подключена — аккаунт, свидания и голоса синхронизируются в реальном времени.'
             : '○ Локальный режим: вставь ключи проекта в src/lib/firebaseConfig.js (или GitHub Secrets), чтобы включить облачную базу Firebase.'}
         </div>
+
+        {firebaseActive && activeCoupleId && (
+          <div className="invite-panel">
+            <div className="invite-panel-head">
+              <div>
+                <strong>Приглашение для девушки (общий каталог)</strong>
+                <p>
+                  Отправь ссылку или Invite Code — она войдёт через свой Gmail, увидит ваши общие свидания и сможет добавлять свои идеи.
+                </p>
+              </div>
+            </div>
+
+            <div className="invite-code-row">
+              <div className="invite-code-box">
+                <span>Invite Code</span>
+                <code>{activeCoupleId}</code>
+              </div>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => copyText(activeCoupleId, 'Invite Code скопирован!')}
+              >
+                <Copy size={13} />
+                Код
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '8px 14px', fontSize: 12.5 }}
+                onClick={() => copyText(inviteUrl, 'Ссылка-приглашение скопирована! Отправь её девушке ♥')}
+              >
+                <Link2 size={14} />
+                Скопировать ссылку
+              </button>
+            </div>
+
+            <div className="invite-status-line">
+              {linkedPartnerEmail ? (
+                <span className="invite-linked-ok">
+                  <Check size={14} />
+                  {partnerRole === 2
+                    ? `Ты привязана к аккаунту: ${linkedPartnerEmail}`
+                    : `Девушка привязана: ${linkedPartnerEmail}`}
+                </span>
+              ) : (
+                <span style={{ color: 'var(--ink-muted)' }}>
+                  Пока никто не привязался — отправь ссылку выше.
+                </span>
+              )}
+            </div>
+
+            <div className="invite-join-row">
+              <input
+                className="field-input"
+                style={{ padding: '8px 12px', fontSize: 13 }}
+                placeholder="Ввести Invite Code партнёра..."
+                value={inviteInput}
+                onChange={(e) => {
+                  setInviteInput(e.target.value);
+                  if (joinError) setJoinError('');
+                }}
+              />
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={joining || !inviteInput.trim()}
+                onClick={handleJoinSubmit}
+              >
+                <UserPlus size={13} />
+                {joining ? 'Привязка...' : 'Привязаться'}
+              </button>
+            </div>
+            {joinError && <div className="form-error-pill" style={{ marginTop: 8 }}>{joinError}</div>}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

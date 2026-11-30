@@ -57,13 +57,19 @@ export default function OnboardingWizard({
   initialAccount,
   isTourReplay = false,
   startAtStep = null,
+  inviteCodeFromUrl = '',
   onComplete,
+  onJoinByInvite,
   onLoginExisting,
   onCloseReplay,
 }) {
   const [step, setStep] = useState(startAtStep || (isTourReplay ? 2 : 1));
   const [showEmailForm, setShowEmailForm] = useState(!isFirebaseConfigured);
   const [authMode, setAuthMode] = useState('register'); // register | login
+  const [showInviteBox, setShowInviteBox] = useState(false);
+  const [manualInviteCode, setManualInviteCode] = useState('');
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState('');
 
   const [email, setEmail] = useState(initialAccount?.email || '');
   const [password, setPassword] = useState('');
@@ -115,6 +121,10 @@ export default function OnboardingWizard({
     setAuthLoading(true);
     try {
       const user = await loginWithGooglePopup();
+      if (inviteCodeFromUrl && onJoinByInvite) {
+        await onJoinByInvite(inviteCodeFromUrl, user);
+        return;
+      }
       const profile = await getUserProfile(user.uid);
       if (profile?.onboardingDone) {
         onLoginExisting(profile);
@@ -150,22 +160,23 @@ export default function OnboardingWizard({
     if (isFirebaseConfigured) {
       setAuthLoading(true);
       try {
-        if (authMode === 'login') {
-          const user = await loginWithGmail(normEmail, password);
-          const profile = await getUserProfile(user.uid);
-          if (profile?.onboardingDone) {
-            onLoginExisting(profile);
-            return;
-          }
-          setUid(user.uid);
-          setEmail(user.email || normEmail);
-          setStep(2);
-        } else {
-          const user = await registerWithGmail(normEmail, password);
-          setUid(user.uid);
-          setEmail(user.email || normEmail);
-          setStep(2);
+        const user =
+          authMode === 'login'
+            ? await loginWithGmail(normEmail, password)
+            : await registerWithGmail(normEmail, password);
+
+        if (inviteCodeFromUrl && onJoinByInvite) {
+          await onJoinByInvite(inviteCodeFromUrl, user);
+          return;
         }
+        const profile = await getUserProfile(user.uid);
+        if (profile?.onboardingDone) {
+          onLoginExisting(profile);
+          return;
+        }
+        setUid(user.uid);
+        setEmail(user.email || normEmail);
+        setStep(2);
       } catch (err) {
         setAuthError(mapFirebaseAuthError(err));
       } finally {
@@ -268,11 +279,15 @@ export default function OnboardingWizard({
             <div className="ob-hero-icon">
               <Heart size={28} fill="currentColor" />
             </div>
-            <h1 className="ob-title">Добро пожаловать в Asyla</h1>
+            <h1 className="ob-title">
+              {inviteCodeFromUrl ? 'Тебя пригласили в пару!' : 'Добро пожаловать в Asyla'}
+            </h1>
             <p className="ob-subtitle">
-              {isFirebaseConfigured && !showEmailForm
-                ? 'Нажми одну кнопку — и ваши идеи свиданий, имена и совпадения сохранятся в твоём Gmail-аккаунте.'
-                : 'Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.'}
+              {inviteCodeFromUrl
+                ? `Войди через Google (Gmail), чтобы подключиться по коду ${inviteCodeFromUrl} и открыть общий каталог свиданий.`
+                : isFirebaseConfigured && !showEmailForm
+                  ? 'Нажми одну кнопку — и ваши идеи свиданий, имена и совпадения сохранятся в твоём Gmail-аккаунте.'
+                  : 'Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.'}
             </p>
 
             {isFirebaseConfigured && !showEmailForm ? (
@@ -442,6 +457,54 @@ export default function OnboardingWizard({
                 city={city}
               />
             </div>
+
+            {isFirebaseConfigured && !isTourReplay && onJoinByInvite && (
+              <div style={{ textAlign: 'center', marginTop: 14 }}>
+                {!showInviteBox ? (
+                  <button
+                    type="button"
+                    className="ob-text-link"
+                    onClick={() => setShowInviteBox(true)}
+                  >
+                    У меня уже есть Invite Code от партнёра
+                  </button>
+                ) : (
+                  <div className="ob-glass-box ob-form-narrow" style={{ padding: 14, marginTop: 8 }}>
+                    <div className="invite-join-row" style={{ borderTop: 'none', paddingTop: 0 }}>
+                      <input
+                        className="field-input"
+                        placeholder="Введи Invite Code (например c_...)"
+                        value={manualInviteCode}
+                        onChange={(e) => {
+                          setManualInviteCode(e.target.value);
+                          if (inviteError) setInviteError('');
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '10px 16px', fontSize: 13 }}
+                        disabled={inviteLoading || !manualInviteCode.trim()}
+                        onClick={async () => {
+                          setInviteLoading(true);
+                          setInviteError('');
+                          try {
+                            await onJoinByInvite(manualInviteCode.trim(), { uid, email });
+                          } catch (err) {
+                            setInviteError(err?.message || 'Не удалось привязаться.');
+                          } finally {
+                            setInviteLoading(false);
+                          }
+                        }}
+                      >
+                        {inviteLoading ? 'Вход...' : 'Привязаться'}
+                      </button>
+                    </div>
+                    {inviteError && <div className="form-error-pill" style={{ marginTop: 8 }}>{inviteError}</div>}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
