@@ -1469,6 +1469,26 @@ body::after {
   font-size: 15.5px;
 }
 
+.ob-google-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 48px;
+  margin-bottom: 14px;
+}
+
+.google-g-inline {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #db4437;
+  font-weight: 800;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
 .auth-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,21 +19,48 @@ import {
   isValidGmail,
   normalizeEmail,
 } from '../utils/shareState';
+import { isFirebaseConfigured } from '../lib/firebase';
+import {
+  getUserProfile,
+  loginWithGmail,
+  loginWithGooglePopup,
+  registerWithGmail,
+} from '../services/firebaseDb';
 
 const TOTAL_STEPS = 6;
+
+function mapFirebaseAuthError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/email-already-in-use') {
+    return 'Этот Gmail уже зарегистрирован — переключись на вкладку «У меня уже есть аккаунт».';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Неверный Gmail или пароль.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Пароль должен содержать минимум 6 символов.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Окно входа через Google было закрыто.';
+  }
+  return err?.message || 'Ошибка авторизации Firebase.';
+}
 
 export default function OnboardingWizard({
   initialAccount,
   isTourReplay = false,
+  startAtStep = null,
   onComplete,
   onLoginExisting,
   onCloseReplay,
 }) {
-  const [step, setStep] = useState(isTourReplay ? 2 : 1);
+  const [step, setStep] = useState(startAtStep || (isTourReplay ? 2 : 1));
   const [authMode, setAuthMode] = useState('register'); // register | login
 
   const [email, setEmail] = useState(initialAccount?.email || '');
   const [password, setPassword] = useState('');
+  const [uid, setUid] = useState(initialAccount?.uid || '');
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
   const [partner1Name, setPartner1Name] = useState(
@@ -61,10 +88,44 @@ export default function OnboardingWizard({
     initialAccount?.config?.secretMessage || DEFAULT_CONFIG.secretMessage
   );
 
+  useEffect(() => {
+    if (startAtStep) setStep(startAtStep);
+  }, [startAtStep]);
+
+  useEffect(() => {
+    if (initialAccount?.email) setEmail(initialAccount.email);
+    if (initialAccount?.uid) setUid(initialAccount.uid);
+  }, [initialAccount]);
+
   const storedAccounts = getStoredAccounts();
   const savedEmails = Object.keys(storedAccounts);
+  const minPassLength = isFirebaseConfigured ? 6 : 4;
 
-  const handleStep1Submit = (e) => {
+  const handleGoogleSignIn = async () => {
+    if (!isFirebaseConfigured) return;
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const user = await loginWithGooglePopup();
+      const profile = await getUserProfile(user.uid);
+      if (profile?.onboardingDone) {
+        onLoginExisting(profile);
+        return;
+      }
+      setUid(user.uid);
+      setEmail(user.email || '');
+      if (user.displayName && !partner1Name) {
+        setPartner1Name(user.displayName.split(' ')[0]);
+      }
+      setStep(2);
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleStep1Submit = async (e) => {
     e.preventDefault();
     setAuthError('');
     const normEmail = normalizeEmail(email);
@@ -73,11 +134,39 @@ export default function OnboardingWizard({
       setAuthError('Укажи корректный адрес Gmail (например, name@gmail.com)');
       return;
     }
-    if (password.trim().length < 4) {
-      setAuthError('Придумай пароль или PIN минимум из 4 символов');
+    if (password.trim().length < minPassLength) {
+      setAuthError(`Придумай пароль минимум из ${minPassLength} символов`);
       return;
     }
 
+    if (isFirebaseConfigured) {
+      setAuthLoading(true);
+      try {
+        if (authMode === 'login') {
+          const user = await loginWithGmail(normEmail, password);
+          const profile = await getUserProfile(user.uid);
+          if (profile?.onboardingDone) {
+            onLoginExisting(profile);
+            return;
+          }
+          setUid(user.uid);
+          setEmail(user.email || normEmail);
+          setStep(2);
+        } else {
+          const user = await registerWithGmail(normEmail, password);
+          setUid(user.uid);
+          setEmail(user.email || normEmail);
+          setStep(2);
+        }
+      } catch (err) {
+        setAuthError(mapFirebaseAuthError(err));
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
+    // Local fallback when Firebase config is not yet provided
     const existing = storedAccounts[normEmail];
     if (authMode === 'login') {
       if (!existing) {
@@ -102,8 +191,9 @@ export default function OnboardingWizard({
 
   const handleFinish = () => {
     onComplete({
+      uid: uid || undefined,
       email: normalizeEmail(email),
-      password,
+      password: isFirebaseConfigured ? undefined : password,
       defaultCategory,
       defaultBudget,
       config: {
@@ -121,7 +211,6 @@ export default function OnboardingWizard({
 
   return (
     <div className="ob-screen">
-      {/* Minimal mobile-app top bar */}
       <header className="ob-topbar">
         <div className="ob-topbar-side">
           {canGoBack ? (
@@ -160,7 +249,6 @@ export default function OnboardingWizard({
         </div>
       </header>
 
-      {/* Centered full-screen single-focus slide */}
       <main className="ob-stage">
         {step === 1 && (
           <form
@@ -174,8 +262,22 @@ export default function OnboardingWizard({
             </div>
             <h1 className="ob-title">Добро пожаловать в Asyla</h1>
             <p className="ob-subtitle">
-              Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.
+              {isFirebaseConfigured
+                ? 'Войди через Google или по Gmail — все свидания и аккаунт сохранятся в облачной базе Firebase.'
+                : 'Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.'}
             </p>
+
+            {isFirebaseConfigured && (
+              <button
+                type="button"
+                className="btn-secondary ob-google-btn"
+                disabled={authLoading}
+                onClick={handleGoogleSignIn}
+              >
+                <span className="google-g-inline" aria-hidden="true">G</span>
+                Продолжить с Google (Gmail)
+              </button>
+            )}
 
             <div className="auth-switch" role="tablist">
               <button
@@ -200,7 +302,7 @@ export default function OnboardingWizard({
               </button>
             </div>
 
-            {authMode === 'login' && savedEmails.length > 0 && (
+            {!isFirebaseConfigured && authMode === 'login' && savedEmails.length > 0 && (
               <div className="field-group">
                 <label>Сохранённые аккаунты</label>
                 <div className="chip-group">
@@ -239,7 +341,7 @@ export default function OnboardingWizard({
               </div>
 
               <div className="field-group" style={{ marginBottom: 0 }}>
-                <label>Пароль или PIN (от 4 символов)</label>
+                <label>Пароль (от {minPassLength} символов)</label>
                 <div className="input-with-icon">
                   <Lock size={16} className="input-icon-left" />
                   <input
@@ -247,7 +349,7 @@ export default function OnboardingWizard({
                     required
                     className="field-input ob-input-lg"
                     style={{ paddingLeft: 40 }}
-                    placeholder="••••"
+                    placeholder="••••••"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -445,11 +547,17 @@ export default function OnboardingWizard({
         )}
       </main>
 
-      {/* Pinned bottom mobile thumb-zone CTA */}
       <footer className="ob-bottom-bar">
         {step === 1 && (
-          <button type="submit" form="ob-step1-form" className="btn-primary ob-cta-btn">
-            {authMode === 'login' ? (
+          <button
+            type="submit"
+            form="ob-step1-form"
+            className="btn-primary ob-cta-btn"
+            disabled={authLoading}
+          >
+            {authLoading ? (
+              'Подключение...'
+            ) : authMode === 'login' ? (
               <>
                 <UserCheck size={18} />
                 Войти по Gmail

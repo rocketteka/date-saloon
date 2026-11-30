@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Dices,
@@ -30,6 +30,20 @@ import {
   saveLocalState,
   setActiveEmail,
 } from './utils/shareState';
+import { isFirebaseConfigured } from './lib/firebase';
+import {
+  addDateToFirestore,
+  deleteDateFromFirestore,
+  ensureGuestAuth,
+  getUserProfile,
+  logoutFirebase,
+  saveCoupleSession,
+  saveUserProfile,
+  seedCatalogDatesIfEmpty,
+  subscribeAuth,
+  subscribeCatalogDates,
+  subscribeCoupleSession,
+} from './services/firebaseDb';
 import DateArtwork from './components/DateArtwork';
 import SwipeDeck from './components/SwipeDeck';
 import RouletteAndScratch from './components/RouletteAndScratch';
@@ -41,17 +55,26 @@ import {
   QuickQuizModal,
 } from './components/Modals';
 
+function parseSharedCoupleId(hashStr) {
+  if (!hashStr) return '';
+  const match = hashStr.match(/c=([A-Za-z0-9_\-]+)/);
+  return match ? match[1] : '';
+}
+
 export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [isSharedVisit, setIsSharedVisit] = useState(false);
   const [currentAccount, setCurrentAccount] = useState(null);
+  const [onboardingStepOverride, setOnboardingStepOverride] = useState(null);
   const [showTourReplay, setShowTourReplay] = useState(false);
+  const [activeCoupleId, setActiveCoupleId] = useState('');
 
   const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise
   const [playMode, setPlayMode] = useState('same-device'); // same-device | link-share
   const [activeTurn, setActiveTurn] = useState(1); // 1 | 2
 
   const [config, setConfig] = useState(DEFAULT_CONFIG);
+  const [firebaseCatalogDates, setFirebaseCatalogDates] = useState(null);
   const [customDates, setCustomDates] = useState([]);
   const [votesP1, setVotesP1] = useState({});
   const [votesP2, setVotesP2] = useState({});
@@ -70,6 +93,8 @@ export default function App() {
   const [showQuizModal, setShowQuizModal] = useState(false);
   const [toast, setToast] = useState('');
 
+  const seededRef = useRef(false);
+
   const notify = (msg) => {
     setToast(msg);
   };
@@ -80,23 +105,80 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Hydrate from URL hash (shared by partner) OR active Gmail account
+  // Hydrate: URL hash (#c=coupleId or #s=payload) OR Firebase Auth / LocalStorage
   useEffect(() => {
-    const shared = decodeSharePayload(window.location.hash);
-    if (shared) {
+    const sharedCoupleId = parseSharedCoupleId(window.location.hash);
+    if (sharedCoupleId && isFirebaseConfigured) {
       setIsSharedVisit(true);
-      if (shared.config) setConfig({ ...DEFAULT_CONFIG, ...shared.config });
-      if (Array.isArray(shared.customDates)) setCustomDates(shared.customDates);
-      if (shared.votesP1) setVotesP1(shared.votesP1);
-      if (shared.votesP2) setVotesP2(shared.votesP2);
+      setActiveCoupleId(sharedCoupleId);
+      setPlayMode('link-share');
+      setActiveTurn(2);
+      setActiveTab('swipe');
+      ensureGuestAuth()
+        .catch(() => {})
+        .finally(() => setHydrated(true));
+      return undefined;
+    }
+
+    const sharedPayload = decodeSharePayload(window.location.hash);
+    if (sharedPayload) {
+      setIsSharedVisit(true);
+      if (sharedPayload.config) setConfig({ ...DEFAULT_CONFIG, ...sharedPayload.config });
+      if (Array.isArray(sharedPayload.customDates)) setCustomDates(sharedPayload.customDates);
+      if (sharedPayload.votesP1) setVotesP1(sharedPayload.votesP1);
+      if (sharedPayload.votesP2) setVotesP2(sharedPayload.votesP2);
       setPlayMode('link-share');
       setActiveTurn(2);
       setActiveTab('swipe');
       setHydrated(true);
-      notify(`Привет, ${shared.config?.partner2Name || 'красавица'}! Твоя очередь отметить идеи ♥`);
-      return;
+      notify(`Привет, ${sharedPayload.config?.partner2Name || 'красавица'}! Твоя очередь отметить идеи ♥`);
+      return undefined;
     }
 
+    if (isFirebaseConfigured) {
+      const unsub = subscribeAuth(async (user) => {
+        if (!user || user.isAnonymous) {
+          setCurrentAccount(null);
+          setActiveCoupleId('');
+          setOnboardingStepOverride(null);
+          setHydrated(true);
+          return;
+        }
+
+        if (!seededRef.current) {
+          seededRef.current = true;
+          seedCatalogDatesIfEmpty().catch(() => {});
+        }
+
+        try {
+          const profile = await getUserProfile(user.uid);
+          if (profile?.onboardingDone) {
+            const cId = profile.activeCoupleId || `c_${user.uid.slice(0, 12)}`;
+            setCurrentAccount(profile);
+            setActiveCoupleId(cId);
+            setOnboardingStepOverride(null);
+            if (profile.config) setConfig({ ...DEFAULT_CONFIG, ...profile.config });
+            if (profile.defaultCategory) setCategoryFilter(profile.defaultCategory);
+            if (profile.defaultBudget) setBudgetFilter(profile.defaultBudget);
+          } else {
+            // Signed in via Google/Auth for first time, finish Steps 2-6
+            setCurrentAccount(null);
+            setOnboardingStepOverride(2);
+            setConfig((prev) => ({
+              ...prev,
+              partner1Name: user.displayName ? user.displayName.split(' ')[0] : prev.partner1Name,
+            }));
+          }
+        } catch {
+          setCurrentAccount(null);
+        } finally {
+          setHydrated(true);
+        }
+      });
+      return () => unsub();
+    }
+
+    // LocalStorage mode when Firebase config is empty
     const email = getActiveEmail();
     const accounts = getStoredAccounts();
     if (email && accounts[email]) {
@@ -119,11 +201,43 @@ export default function App() {
       }
     }
     setHydrated(true);
+    return undefined;
   }, []);
 
-  // Persist to localStorage per Gmail account
+  // Subscribe to Firestore `dates` & `couples/{activeCoupleId}` in real time
   useEffect(() => {
-    if (!hydrated || isSharedVisit || !currentAccount?.email) return;
+    if (!isFirebaseConfigured || !activeCoupleId) return undefined;
+
+    const unsubDates = subscribeCatalogDates((items) => {
+      const system = items
+        .filter((d) => d.isSystem)
+        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+      const coupleCustom = items.filter(
+        (d) => !d.isSystem && d.coupleId === activeCoupleId
+      );
+      if (system.length > 0) {
+        setFirebaseCatalogDates(system);
+      }
+      setCustomDates(coupleCustom);
+    });
+
+    const unsubCouple = subscribeCoupleSession(activeCoupleId, (session) => {
+      if (session.config) setConfig({ ...DEFAULT_CONFIG, ...session.config });
+      if (session.votesP1) setVotesP1(session.votesP1);
+      if (session.votesP2) setVotesP2(session.votesP2);
+      if (!isSharedVisit && session.activeTurn) setActiveTurn(session.activeTurn);
+      if (!isSharedVisit && session.playMode) setPlayMode(session.playMode);
+    });
+
+    return () => {
+      unsubDates();
+      unsubCouple();
+    };
+  }, [activeCoupleId, isSharedVisit]);
+
+  // Persist to localStorage in local fallback mode
+  useEffect(() => {
+    if (!hydrated || isSharedVisit || isFirebaseConfigured || !currentAccount?.email) return;
     saveLocalState(
       {
         config,
@@ -137,19 +251,55 @@ export default function App() {
     );
   }, [hydrated, isSharedVisit, currentAccount, config, customDates, votesP1, votesP2, activeTurn, playMode]);
 
-  const handleOnboardingComplete = (accountData) => {
+  const syncCouplePatch = (patch) => {
+    if (isFirebaseConfigured && activeCoupleId) {
+      saveCoupleSession(activeCoupleId, patch).catch(() => {});
+    }
+  };
+
+  const handleOnboardingComplete = async (accountData) => {
+    const uid = accountData.uid || `local_${Date.now()}`;
+    const cId = currentAccount?.activeCoupleId || `c_${uid.slice(0, 12)}`;
     const record = {
       ...accountData,
+      uid,
+      activeCoupleId: cId,
       onboardingDone: true,
       createdAt: currentAccount?.createdAt || new Date().toISOString(),
     };
-    saveAccountRecord(record);
-    setActiveEmail(record.email);
+
+    if (isFirebaseConfigured) {
+      try {
+        await seedCatalogDatesIfEmpty();
+        await saveUserProfile(uid, {
+          email: record.email,
+          activeCoupleId: cId,
+          defaultCategory: record.defaultCategory,
+          defaultBudget: record.defaultBudget,
+          config: record.config,
+          onboardingDone: true,
+        });
+        await saveCoupleSession(cId, {
+          ownerUid: uid,
+          ownerEmail: record.email,
+          config: record.config,
+        });
+        setActiveCoupleId(cId);
+      } catch {
+        notify('Не удалось сохранить профиль в Firebase — проверь правила Firestore.');
+      }
+    } else {
+      saveAccountRecord(record);
+      setActiveEmail(record.email);
+    }
+
     setCurrentAccount(record);
     setConfig({ ...DEFAULT_CONFIG, ...record.config });
     setCategoryFilter(record.defaultCategory || 'all');
     setBudgetFilter(record.defaultBudget || 'any');
+    setOnboardingStepOverride(null);
     setShowTourReplay(false);
+
     confetti({
       particleCount: 55,
       spread: 70,
@@ -160,6 +310,17 @@ export default function App() {
   };
 
   const handleLoginExisting = (acc) => {
+    if (isFirebaseConfigured) {
+      const cId = acc.activeCoupleId || (acc.uid ? `c_${acc.uid.slice(0, 12)}` : '');
+      setCurrentAccount(acc);
+      if (cId) setActiveCoupleId(cId);
+      if (acc.config) setConfig({ ...DEFAULT_CONFIG, ...acc.config });
+      setCategoryFilter(acc.defaultCategory || 'all');
+      setBudgetFilter(acc.defaultBudget || 'any');
+      notify(`С возвращением, ${acc.config?.partner1Name || acc.email}!`);
+      return;
+    }
+
     setActiveEmail(acc.email);
     setCurrentAccount(acc);
     const saved = loadLocalState(acc.email);
@@ -182,11 +343,17 @@ export default function App() {
     notify(`С возвращением, ${acc.config?.partner1Name || acc.email}!`);
   };
 
-  const handleLogout = () => {
-    setActiveEmail('');
+  const handleLogout = async () => {
+    if (isFirebaseConfigured) {
+      await logoutFirebase().catch(() => {});
+    } else {
+      setActiveEmail('');
+    }
     setCurrentAccount(null);
+    setActiveCoupleId('');
     setShowSettings(false);
     setShowTourReplay(false);
+    setOnboardingStepOverride(null);
     setVotesP1({});
     setVotesP2({});
     setCustomDates([]);
@@ -196,7 +363,8 @@ export default function App() {
     notify('Вы вышли из аккаунта');
   };
 
-  const allDates = useMemo(() => [...customDates, ...INITIAL_DATES], [customDates]);
+  const baseDates = firebaseCatalogDates || INITIAL_DATES;
+  const allDates = useMemo(() => [...customDates, ...baseDates], [customDates, baseDates]);
 
   const filteredDates = useMemo(() => {
     return allDates.filter((d) => {
@@ -226,10 +394,13 @@ export default function App() {
   const handleVote = (turn, dateId, choice) => {
     setHistory((prev) => [...prev, { turn, dateId }]);
     if (turn === 1) {
-      setVotesP1((prev) => ({ ...prev, [dateId]: choice }));
+      const nextP1 = { ...votesP1, [dateId]: choice };
+      setVotesP1(nextP1);
+      syncCouplePatch({ votesP1: nextP1 });
     } else {
       const nextP2 = { ...votesP2, [dateId]: choice };
       setVotesP2(nextP2);
+      syncCouplePatch({ votesP2: nextP2 });
       const p1Choice = votesP1[dateId];
       if ((choice === 'yes' || choice === 'super') && (p1Choice === 'yes' || p1Choice === 'super')) {
         confetti({
@@ -251,34 +422,40 @@ export default function App() {
       return idx >= 0 ? [...prev.slice(0, idx), ...prev.slice(idx + 1)] : prev;
     });
     if (activeTurn === 1) {
-      setVotesP1((prev) => {
-        const copy = { ...prev };
-        delete copy[last.dateId];
-        return copy;
-      });
+      const copy = { ...votesP1 };
+      delete copy[last.dateId];
+      setVotesP1(copy);
+      syncCouplePatch({ votesP1: copy });
     } else {
-      setVotesP2((prev) => {
-        const copy = { ...prev };
-        delete copy[last.dateId];
-        return copy;
-      });
+      const copy = { ...votesP2 };
+      delete copy[last.dateId];
+      setVotesP2(copy);
+      syncCouplePatch({ votesP2: copy });
     }
   };
 
   const handleCopyShareLink = async () => {
-    const payload = encodeSharePayload({
-      config,
-      customDates,
-      votesP1,
-      votesP2,
-    });
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const shareUrl = `${baseUrl}#s=${payload}`;
+    let shareUrl = '';
+    if (isFirebaseConfigured && activeCoupleId) {
+      shareUrl = `${baseUrl}#c=${activeCoupleId}`;
+    } else {
+      const payload = encodeSharePayload({
+        config,
+        customDates,
+        votesP1,
+        votesP2,
+      });
+      shareUrl = `${baseUrl}#s=${payload}`;
+    }
+
     try {
       await navigator.clipboard.writeText(shareUrl);
       notify(`Ссылка скопирована! Отправь её ${config.partner2Name}`);
     } catch {
-      window.location.hash = `s=${payload}`;
+      window.location.hash = isFirebaseConfigured && activeCoupleId
+        ? `c=${activeCoupleId}`
+        : shareUrl.split('#')[1];
       notify('Ссылка обновлена в адресной строке — скопируй её из браузера');
     }
   };
@@ -288,7 +465,8 @@ export default function App() {
     setVotesP2({});
     setHistory([]);
     setActiveTurn(1);
-    if (window.location.hash) {
+    syncCouplePatch({ votesP1: {}, votesP2: {}, activeTurn: 1 });
+    if (window.location.hash && !isFirebaseConfigured) {
       window.history.replaceState(null, '', window.location.pathname);
     }
     notify('Голоса сброшены — можно выбирать заново!');
@@ -297,12 +475,11 @@ export default function App() {
   const toggleQuickLike = (dateId) => {
     const current = votesP1[dateId];
     const next = current === 'yes' || current === 'super' ? undefined : 'yes';
-    setVotesP1((prev) => {
-      const copy = { ...prev };
-      if (next) copy[dateId] = next;
-      else delete copy[dateId];
-      return copy;
-    });
+    const copy = { ...votesP1 };
+    if (next) copy[dateId] = next;
+    else delete copy[dateId];
+    setVotesP1(copy);
+    syncCouplePatch({ votesP1: copy });
   };
 
   const resetFilters = () => {
@@ -320,7 +497,6 @@ export default function App() {
 
   if (!hydrated) return null;
 
-  // Show step-by-step Gmail Onboarding if not signed in (unless visiting via partner share link) or replaying tour
   if ((!isSharedVisit && !currentAccount) || showTourReplay) {
     return (
       <>
@@ -329,9 +505,10 @@ export default function App() {
           initialAccount={
             currentAccount
               ? { ...currentAccount, config, defaultCategory: categoryFilter, defaultBudget: budgetFilter }
-              : null
+              : { config }
           }
           isTourReplay={showTourReplay}
+          startAtStep={onboardingStepOverride}
           onComplete={handleOnboardingComplete}
           onLoginExisting={handleLoginExisting}
           onCloseReplay={() => setShowTourReplay(false)}
@@ -445,6 +622,7 @@ export default function App() {
               onClick={() => {
                 setPlayMode('same-device');
                 setActiveTab('swipe');
+                syncCouplePatch({ playMode: 'same-device' });
               }}
             >
               <div className="mode-icon">
@@ -462,6 +640,7 @@ export default function App() {
               onClick={() => {
                 setPlayMode('link-share');
                 setActiveTab('swipe');
+                syncCouplePatch({ playMode: 'link-share' });
               }}
             >
               <div className="mode-icon">
@@ -528,7 +707,10 @@ export default function App() {
             playMode={playMode}
             onVote={handleVote}
             onUndo={handleUndo}
-            onPassDevice={() => setActiveTurn(2)}
+            onPassDevice={() => {
+              setActiveTurn(2);
+              syncCouplePatch({ activeTurn: 2 });
+            }}
             onResetSession={handleResetSession}
             onCopyShareLink={handleCopyShareLink}
             onOpenMatches={() => setActiveTab('matches')}
@@ -590,9 +772,12 @@ export default function App() {
                               type="button"
                               className="mini-btn"
                               title="Удалить свою идею"
-                              onClick={() =>
-                                setCustomDates((prev) => prev.filter((c) => c.id !== item.id))
-                              }
+                              onClick={() => {
+                                setCustomDates((prev) => prev.filter((c) => c.id !== item.id));
+                                if (isFirebaseConfigured) {
+                                  deleteDateFromFirestore(item.id).catch(() => {});
+                                }
+                              }}
                             >
                               <Trash2 size={14} />
                             </button>
@@ -723,9 +908,13 @@ export default function App() {
         <CoupleSettingsModal
           config={config}
           accountEmail={currentAccount?.email}
+          firebaseActive={isFirebaseConfigured}
           onSave={(next) => {
             setConfig(next);
-            if (currentAccount) {
+            if (isFirebaseConfigured && currentAccount?.uid) {
+              saveUserProfile(currentAccount.uid, { config: next }).catch(() => {});
+              syncCouplePatch({ config: next });
+            } else if (currentAccount) {
               const updated = { ...currentAccount, config: next };
               saveAccountRecord(updated);
               setCurrentAccount(updated);
@@ -741,7 +930,11 @@ export default function App() {
       {showAddModal && (
         <AddDateModal
           onAdd={(newItem) => {
-            setCustomDates((prev) => [newItem, ...prev]);
+            if (isFirebaseConfigured) {
+              addDateToFirestore(newItem, currentAccount?.uid, activeCoupleId).catch(() => {});
+            } else {
+              setCustomDates((prev) => [newItem, ...prev]);
+            }
             notify(`Добавлено: «${newItem.title}»`);
           }}
           onClose={() => setShowAddModal(false)}

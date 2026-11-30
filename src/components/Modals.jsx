@@ -173,6 +173,7 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
 export function CoupleSettingsModal({
   config,
   accountEmail,
+  firebaseActive,
   onSave,
   onReplayOnboarding,
   onLogout,
@@ -207,7 +208,7 @@ export function CoupleSettingsModal({
         </div>
 
         {accountEmail && (
-          <div className="status-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 }}>
+          <div className="status-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <Mail size={16} color="#7a213b" />
               <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -220,6 +221,12 @@ export function CoupleSettingsModal({
             </button>
           </div>
         )}
+
+        <div className="status-box" style={{ marginBottom: 16, fontSize: 12.5 }}>
+          {firebaseActive
+            ? '● Облачная база Firebase подключена — аккаунт, свидания и голоса синхронизируются в реальном времени.'
+            : '○ Локальный режим: вставь ключи проекта в src/lib/firebaseConfig.js (или GitHub Secrets), чтобы включить облачную базу Firebase.'}
+        </div>
 
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
