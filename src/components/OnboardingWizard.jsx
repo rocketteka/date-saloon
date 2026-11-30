@@ -43,6 +43,12 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/popup-closed-by-user') {
     return 'Окно входа через Google было закрыто.';
   }
+  if (code === 'auth/popup-blocked') {
+    return 'Браузер заблокировал всплывающее окно Google — разреши pop-up для этого сайта.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return `Добавь домен ${window.location.hostname} в Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
   return err?.message || 'Ошибка авторизации Firebase.';
 }
 
@@ -55,6 +61,7 @@ export default function OnboardingWizard({
   onCloseReplay,
 }) {
   const [step, setStep] = useState(startAtStep || (isTourReplay ? 2 : 1));
+  const [showEmailForm, setShowEmailForm] = useState(!isFirebaseConfigured);
   const [authMode, setAuthMode] = useState('register'); // register | login
 
   const [email, setEmail] = useState(initialAccount?.email || '');
@@ -262,103 +269,122 @@ export default function OnboardingWizard({
             </div>
             <h1 className="ob-title">Добро пожаловать в Asyla</h1>
             <p className="ob-subtitle">
-              {isFirebaseConfigured
-                ? 'Войди через Google или по Gmail — все свидания и аккаунт сохранятся в облачной базе Firebase.'
+              {isFirebaseConfigured && !showEmailForm
+                ? 'Нажми одну кнопку — и ваши идеи свиданий, имена и совпадения сохранятся в твоём Gmail-аккаунте.'
                 : 'Войди или создай аккаунт по Gmail, чтобы ваши идеи, имена и совпадения сохранялись.'}
             </p>
 
-            {isFirebaseConfigured && (
-              <button
-                type="button"
-                className="btn-secondary ob-google-btn"
-                disabled={authLoading}
-                onClick={handleGoogleSignIn}
-              >
-                <span className="google-g-inline" aria-hidden="true">G</span>
-                Продолжить с Google (Gmail)
-              </button>
-            )}
-
-            <div className="auth-switch" role="tablist">
-              <button
-                type="button"
-                className={`auth-switch-btn ${authMode === 'register' ? 'active' : ''}`}
-                onClick={() => {
-                  setAuthMode('register');
-                  setAuthError('');
-                }}
-              >
-                Регистрация
-              </button>
-              <button
-                type="button"
-                className={`auth-switch-btn ${authMode === 'login' ? 'active' : ''}`}
-                onClick={() => {
-                  setAuthMode('login');
-                  setAuthError('');
-                }}
-              >
-                У меня уже есть аккаунт
-              </button>
-            </div>
-
-            {!isFirebaseConfigured && authMode === 'login' && savedEmails.length > 0 && (
-              <div className="field-group">
-                <label>Сохранённые аккаунты</label>
-                <div className="chip-group">
-                  {savedEmails.map((saved) => (
-                    <button
-                      key={saved}
-                      type="button"
-                      className={`filter-chip ${normalizeEmail(email) === saved ? 'active' : ''}`}
-                      onClick={() => setEmail(saved)}
-                    >
-                      {saved}
-                    </button>
-                  ))}
-                </div>
+            {isFirebaseConfigured && !showEmailForm ? (
+              <div className="ob-google-hero-wrap">
+                <button
+                  type="button"
+                  className="ob-text-link"
+                  onClick={() => {
+                    setShowEmailForm(true);
+                    setAuthError('');
+                  }}
+                >
+                  Или войти по почте и паролю
+                </button>
               </div>
-            )}
-
-            <div className="ob-glass-box">
-              <div className="field-group">
-                <label>Gmail-адрес</label>
-                <div className="input-with-icon">
-                  <span className="google-g-badge" aria-hidden="true">G</span>
-                  <input
-                    type="email"
-                    required
-                    className="field-input ob-input-lg"
-                    style={{ paddingLeft: 44 }}
-                    placeholder="your.name@gmail.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (authError) setAuthError('');
+            ) : (
+              <>
+                <div className="auth-switch" role="tablist">
+                  <button
+                    type="button"
+                    className={`auth-switch-btn ${authMode === 'register' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('register');
+                      setAuthError('');
                     }}
-                  />
-                </div>
-              </div>
-
-              <div className="field-group" style={{ marginBottom: 0 }}>
-                <label>Пароль (от {minPassLength} символов)</label>
-                <div className="input-with-icon">
-                  <Lock size={16} className="input-icon-left" />
-                  <input
-                    type="password"
-                    required
-                    className="field-input ob-input-lg"
-                    style={{ paddingLeft: 40 }}
-                    placeholder="••••••"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (authError) setAuthError('');
+                  >
+                    Регистрация
+                  </button>
+                  <button
+                    type="button"
+                    className={`auth-switch-btn ${authMode === 'login' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthError('');
                     }}
-                  />
+                  >
+                    У меня уже есть аккаунт
+                  </button>
                 </div>
-              </div>
-            </div>
+
+                {!isFirebaseConfigured && authMode === 'login' && savedEmails.length > 0 && (
+                  <div className="field-group">
+                    <label>Сохранённые аккаунты</label>
+                    <div className="chip-group">
+                      {savedEmails.map((saved) => (
+                        <button
+                          key={saved}
+                          type="button"
+                          className={`filter-chip ${normalizeEmail(email) === saved ? 'active' : ''}`}
+                          onClick={() => setEmail(saved)}
+                        >
+                          {saved}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="ob-glass-box">
+                  <div className="field-group">
+                    <label>Gmail-адрес</label>
+                    <div className="input-with-icon">
+                      <span className="google-g-badge" aria-hidden="true">G</span>
+                      <input
+                        type="email"
+                        required
+                        className="field-input ob-input-lg"
+                        style={{ paddingLeft: 44 }}
+                        placeholder="your.name@gmail.com"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field-group" style={{ marginBottom: 0 }}>
+                    <label>Пароль (от {minPassLength} символов)</label>
+                    <div className="input-with-icon">
+                      <Lock size={16} className="input-icon-left" />
+                      <input
+                        type="password"
+                        required
+                        className="field-input ob-input-lg"
+                        style={{ paddingLeft: 40 }}
+                        placeholder="••••••"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (authError) setAuthError('');
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {isFirebaseConfigured && (
+                  <button
+                    type="button"
+                    className="ob-text-link"
+                    style={{ marginTop: 14 }}
+                    onClick={() => {
+                      setShowEmailForm(false);
+                      setAuthError('');
+                    }}
+                  >
+                    ← Вернуться ко входу через Google в 1 клик
+                  </button>
+                )}
+              </>
+            )}
 
             {authError && <div className="form-error-pill" style={{ marginTop: 14 }}>{authError}</div>}
           </form>
@@ -548,7 +574,7 @@ export default function OnboardingWizard({
       </main>
 
       <footer className="ob-bottom-bar">
-        {step === 1 && (
+        {step === 1 && (!isFirebaseConfigured || showEmailForm) && (
           <button
             type="submit"
             form="ob-step1-form"
@@ -560,7 +586,7 @@ export default function OnboardingWizard({
             ) : authMode === 'login' ? (
               <>
                 <UserCheck size={18} />
-                Войти по Gmail
+                Войти по почте
               </>
             ) : (
               <>
@@ -568,6 +594,18 @@ export default function OnboardingWizard({
                 <ArrowRight size={18} />
               </>
             )}
+          </button>
+        )}
+
+        {step === 1 && isFirebaseConfigured && !showEmailForm && (
+          <button
+            type="button"
+            className="btn-primary ob-cta-btn"
+            disabled={authLoading}
+            onClick={handleGoogleSignIn}
+          >
+            <span className="google-g-inline" aria-hidden="true">G</span>
+            {authLoading ? 'Открываем Google...' : 'Войти через Google (Gmail)'}
           </button>
         )}
 
