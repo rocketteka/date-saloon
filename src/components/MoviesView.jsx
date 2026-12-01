@@ -17,69 +17,7 @@ import {
   fetchMoviePosterOnline,
   fetchOnlineMoviesByGenre,
 } from '../services/movieLookup';
-
-const STARTER_MOVIES = [
-  {
-    id: 'm_lalaland',
-    title: 'Ла-Ла Ленд',
-    enTitle: 'La La Land',
-    genre: 'Романтика · Мюзикл',
-    genreId: 'romance',
-    year: '2016',
-    note: 'Джаз, закаты Лос-Анджелеса и красивая история любви',
-    addedBy: 'p2',
-  },
-  {
-    id: 'm_interstellar',
-    title: 'Интерстеллар',
-    enTitle: 'Interstellar',
-    genre: 'Фантастика · Драма',
-    genreId: 'scifi',
-    year: '2014',
-    note: 'Космос, музыка Ханса Циммера и мурашки',
-    addedBy: 'p1',
-  },
-  {
-    id: 'm_about_time',
-    title: 'Бойфренд из будущего',
-    enTitle: 'About Time',
-    genre: 'Ромком · Уютный',
-    genreId: 'romance',
-    year: '2013',
-    note: 'Тёплый фильм о том, как ценить каждый обычный день',
-    addedBy: 'p2',
-  },
-  {
-    id: 'm_knives_out',
-    title: 'Достать ножи',
-    enTitle: 'Knives Out',
-    genre: 'Детектив · Комедия',
-    genreId: 'thriller',
-    year: '2019',
-    note: 'Уютный детектив с неожиданным финалом',
-    addedBy: 'p1',
-  },
-  {
-    id: 'm_pride',
-    title: 'Гордость и предубеждение',
-    enTitle: 'Pride and Prejudice 2005',
-    genre: 'Классика · Романтика',
-    genreId: 'romance',
-    year: '2005',
-    note: 'Английские пейзажи, химия и эстетика',
-    addedBy: 'p2',
-  },
-  {
-    id: 'm_inception',
-    title: 'Начало',
-    enTitle: 'Inception',
-    genre: 'Триллер · Фантастика',
-    genreId: 'scifi',
-    year: '2010',
-    note: 'Сны внутри снов и крутой сюжет',
-    addedBy: 'p1',
-  },
-];
+import { CURATED_MOVIES } from '../data/movies';
 
 export default function MoviesView({
   config,
@@ -104,9 +42,17 @@ export default function MoviesView({
   const [dragX, setDragX] = useState(0);
   const [dragStartX, setDragStartX] = useState(null);
 
-  const personalItems = Array.isArray(moviesData?.items) && moviesData.items.length > 0
-    ? moviesData.items
-    : STARTER_MOVIES;
+  const personalItems = useMemo(() => {
+    const saved = Array.isArray(moviesData?.items) ? moviesData.items : [];
+    const seen = new Set();
+    const merged = [];
+    [...saved, ...CURATED_MOVIES].forEach((m) => {
+      if (!m?.id || seen.has(m.id)) return;
+      seen.add(m.id);
+      merged.push(m);
+    });
+    return merged;
+  }, [moviesData]);
   const votesP1 = moviesData?.votesP1 || {};
   const votesP2 = moviesData?.votesP2 || {};
 
@@ -179,6 +125,24 @@ export default function MoviesView({
     () => combinedCatalog.filter((m) => !m.watched && !activeVotes[m.id]),
     [combinedCatalog, activeVotes]
   );
+
+  // Prefetch HD posters for the top 4 unvoted cards in the deck
+  useEffect(() => {
+    let cancelled = false;
+    const toFetch = unvotedMovies
+      .slice(0, 4)
+      .filter((m) => !m.posterUrl && !posterCache[m.id]);
+    toFetch.forEach((m) => {
+      fetchMoviePosterOnline(m.title, m.enTitle || '').then((url) => {
+        if (!cancelled && url) {
+          setPosterCache((prev) => ({ ...prev, [m.id]: url }));
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [unvotedMovies, posterCache]);
 
   const movieMatches = useMemo(() => {
     const isYes = (v) => v === 'yes' || v === 'super';
