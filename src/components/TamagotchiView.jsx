@@ -221,11 +221,15 @@ export default function TamagotchiView({
 }) {
   const myKey = partnerRole === 2 ? 'p2' : 'p1';
   const partnerKey = partnerRole === 2 ? 'p1' : 'p2';
+  const myName = partnerRole === 2 ? config.partner2Name : config.partner1Name;
   const [viewingKey, setViewingKey] = useState(partnerKey);
+
+  const historyList = Array.isArray(tamagotchi?.history) ? tamagotchi.history : [];
 
   const merged = {
     p1: { ...DEFAULT_TAMAGOTCHI.p1, ...(tamagotchi?.p1 || {}) },
     p2: { ...DEFAULT_TAMAGOTCHI.p2, ...(tamagotchi?.p2 || {}) },
+    history: historyList,
   };
 
   const activePet = merged[viewingKey];
@@ -242,13 +246,28 @@ export default function TamagotchiView({
     setNoteInput(merged[key].note || '');
   };
 
-  const patchPet = (targetKey, patch) => {
+  const patchPet = (targetKey, patch, historyEvent = null) => {
+    const nextHistory = historyEvent
+      ? [
+          {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            actorRole: partnerRole,
+            actorName: myName,
+            icon: historyEvent.icon || '✨',
+            text: historyEvent.text,
+            at: new Date().toISOString(),
+          },
+          ...historyList,
+        ].slice(0, 25)
+      : historyList;
+
     const next = {
       ...merged,
       [targetKey]: {
         ...merged[targetKey],
         ...patch,
       },
+      history: nextHistory,
     };
     onUpdateTamagotchi(next);
   };
@@ -258,24 +277,38 @@ export default function TamagotchiView({
     const clamp = (n) => Math.min(100, Math.max(10, n));
 
     if (actionType === 'feed') {
-      patchPet(viewingKey, {
-        mood: 'happy',
-        stats: {
-          mood: clamp(curStats.mood + 8),
-          love: clamp(curStats.love + 4),
-          energy: clamp(curStats.energy + 14),
+      patchPet(
+        viewingKey,
+        {
+          mood: 'happy',
+          stats: {
+            mood: clamp(curStats.mood + 8),
+            love: clamp(curStats.love + 4),
+            energy: clamp(curStats.energy + 14),
+          },
         },
-      });
+        {
+          icon: '🍓',
+          text: `${myName} покормил(а) ${activePet.name} (${ownerDisplayName})`,
+        }
+      );
       onNotify(`Покормили ${activePet.name} вкусняшкой 🍓`);
     } else if (actionType === 'hug') {
-      patchPet(viewingKey, {
-        mood: 'love',
-        stats: {
-          mood: clamp(curStats.mood + 10),
-          love: clamp(curStats.love + 15),
-          energy: clamp(curStats.energy + 5),
+      patchPet(
+        viewingKey,
+        {
+          mood: 'love',
+          stats: {
+            mood: clamp(curStats.mood + 10),
+            love: clamp(curStats.love + 15),
+            energy: clamp(curStats.energy + 5),
+          },
         },
-      });
+        {
+          icon: '🤗',
+          text: `${myName} обнял(а) ${activePet.name} (${ownerDisplayName})`,
+        }
+      );
       confetti({
         particleCount: 35,
         spread: 60,
@@ -284,14 +317,21 @@ export default function TamagotchiView({
       });
       onNotify(`Отправлены тёплые обнимашки для ${ownerDisplayName} ♥`);
     } else if (actionType === 'date') {
-      patchPet(viewingKey, {
-        mood: 'excited',
-        stats: {
-          mood: clamp(curStats.mood + 12),
-          love: clamp(curStats.love + 10),
-          energy: clamp(curStats.energy + 8),
+      patchPet(
+        viewingKey,
+        {
+          mood: 'excited',
+          stats: {
+            mood: clamp(curStats.mood + 12),
+            love: clamp(curStats.love + 10),
+            energy: clamp(curStats.energy + 8),
+          },
         },
-      });
+        {
+          icon: '✨',
+          text: `${myName} позвал(а) ${activePet.name} на свидание`,
+        }
+      );
       onNotify(`${activePet.name} уже собирается на свидание ✨`);
     }
   };
@@ -414,7 +454,16 @@ export default function TamagotchiView({
                 key={m.id}
                 type="button"
                 className={`filter-chip ${activePet.mood === m.id ? 'active' : ''}`}
-                onClick={() => patchPet(viewingKey, { mood: m.id })}
+                onClick={() => {
+                  patchPet(
+                    viewingKey,
+                    { mood: m.id },
+                    {
+                      icon: m.emoji,
+                      text: `${myName} изменил(а) настроение ${activePet.name} на «${m.label}»`,
+                    }
+                  );
+                }}
               >
                 {m.label}
               </button>
@@ -432,7 +481,17 @@ export default function TamagotchiView({
               type="button"
               className="mini-btn"
               onClick={() => {
-                patchPet(viewingKey, { note: noteInput.trim() });
+                const nextNote = noteInput.trim();
+                patchPet(
+                  viewingKey,
+                  { note: nextNote },
+                  {
+                    icon: '💌',
+                    text: nextNote
+                      ? `${myName} обновил(а) статус: «${nextNote.slice(0, 60)}»`
+                      : `${myName} очистил(а) статус ${activePet.name}`,
+                  }
+                );
                 onNotify('Статус тамагочи обновлён!');
               }}
             >
@@ -484,6 +543,40 @@ export default function TamagotchiView({
               {generating ? 'Генерируем персонажа...' : 'Сгенерировать персонажа по промпту'}
             </button>
           </form>
+        </div>
+
+        <div className="tama-history-block">
+          <div className="tama-history-head">
+            <strong>История действий</strong>
+            <span>{historyList.length > 0 ? `${historyList.length} событий` : 'Пока пусто'}</span>
+          </div>
+          {historyList.length === 0 ? (
+            <p className="section-sub" style={{ margin: 0, fontSize: 13 }}>
+              Здесь появятся все обнимашки, вкусняшки, смены настроения и статусы.
+            </p>
+          ) : (
+            <ul className="tama-history-list">
+              {historyList.map((ev) => {
+                const timeStr = ev.at
+                  ? new Date(ev.at).toLocaleString('ru-RU', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '';
+                return (
+                  <li className="tama-history-item" key={ev.id}>
+                    <span className="tama-history-icon">{ev.icon || '✨'}</span>
+                    <div className="tama-history-body">
+                      <span>{ev.text}</span>
+                      {timeStr && <time>{timeStr}</time>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </section>
     </div>

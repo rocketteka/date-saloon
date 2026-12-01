@@ -110,6 +110,13 @@ export default function App() {
   const [customDates, setCustomDates] = useState([]);
   const [dateOverrides, setDateOverrides] = useState({});
   const [tamagotchi, setTamagotchi] = useState(DEFAULT_TAMAGOTCHI);
+  const [tamaSeenAt, setTamaSeenAt] = useState(() => {
+    try {
+      return localStorage.getItem('asyla_tama_seen_at') || '';
+    } catch {
+      return '';
+    }
+  });
   const [votesP1, setVotesP1] = useState({});
   const [votesP2, setVotesP2] = useState({});
   const [history, setHistory] = useState([]);
@@ -549,6 +556,28 @@ export default function App() {
       .sort((a, b) => String(b.completedAt || '').localeCompare(String(a.completedAt || '')));
   }, [allDates]);
 
+  const unreadTamaCount = useMemo(() => {
+    const list = Array.isArray(tamagotchi?.history) ? tamagotchi.history : [];
+    if (list.length === 0) return 0;
+    return list.filter((ev) => {
+      if (!ev?.at) return false;
+      if (tamaSeenAt && ev.at <= tamaSeenAt) return false;
+      return ev.actorRole !== partnerRole;
+    }).length;
+  }, [tamagotchi, tamaSeenAt, partnerRole]);
+
+  useEffect(() => {
+    if (activeTab !== 'tamagotchi') return;
+    const list = Array.isArray(tamagotchi?.history) ? tamagotchi.history : [];
+    const latest = list[0]?.at || new Date().toISOString();
+    if (!tamaSeenAt || latest > tamaSeenAt) {
+      setTamaSeenAt(latest);
+      try {
+        localStorage.setItem('asyla_tama_seen_at', latest);
+      } catch {}
+    }
+  }, [activeTab, tamagotchi, tamaSeenAt]);
+
   const filteredDates = useMemo(() => {
     return allDates.filter((d) => {
       if (categoryFilter !== 'all' && d.category !== categoryFilter) return false;
@@ -795,6 +824,9 @@ export default function App() {
             >
               <Cat size={15} />
               Тамагочи
+              {unreadTamaCount > 0 && (
+                <span className="nav-badge">{unreadTamaCount}</span>
+              )}
             </button>
             <button
               type="button"
