@@ -65,6 +65,26 @@ rules_version = '2';
 //   - playMode: string (optional, 'same-device' | 'link-share')
 //   - updatedAt: timestamp (required, recent server timestamp)
 //
+// Collection: counters
+// Document ID: 'tickets' (only allowed counterId)
+// Fields:
+//   - lastNumber: int (required, 1..1000000, increments by +1 on update)
+//   - updatedAt: timestamp (optional, server timestamp)
+//
+// Collection: tickets
+// Document ID: {ticketId} (e.g., "1", "2", ...)
+// Fields (immutable once created):
+//   - num: int (required, 1..1000000)
+//   - title: string (required, 1..150 chars)
+//   - subtitle: string (required, 0..250 chars)
+//   - when: string (required, 0..150 chars)
+//   - place: string (required, 0..200 chars)
+//   - note: string (required, 0..500 chars)
+//   - p1: string (required, 0..80 chars)
+//   - p2: string (required, 0..80 chars)
+//   - ownerUid: string (required, == request.auth.uid, 1..128 chars)
+//   - createdAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -320,6 +340,39 @@ service cloud.firestore {
              isRecent(data.updatedAt);
     }
 
+    function isValidTicketCounter(data) {
+      return hasOnlyAllowedFields(['lastNumber', 'updatedAt']) &&
+             hasRequiredFields(['lastNumber']) &&
+             data.lastNumber is int &&
+             data.lastNumber >= 1 &&
+             data.lastNumber <= 1000000 &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTicket(data) {
+      return hasOnlyAllowedFields([
+               'num', 'title', 'subtitle', 'when', 'place',
+               'note', 'p1', 'p2', 'ownerUid', 'createdAt'
+             ]) &&
+             hasRequiredFields([
+               'num', 'title', 'subtitle', 'when', 'place',
+               'note', 'p1', 'p2', 'ownerUid', 'createdAt'
+             ]) &&
+             data.num is int &&
+             data.num >= 1 &&
+             data.num <= 1000000 &&
+             isValidString(data.title, 1, 150) &&
+             isValidString(data.subtitle, 0, 250) &&
+             isValidString(data.when, 0, 150) &&
+             isValidString(data.place, 0, 200) &&
+             isValidString(data.note, 0, 500) &&
+             isValidString(data.p1, 0, 80) &&
+             isValidString(data.p2, 0, 80) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             data.ownerUid == request.auth.uid &&
+             data.createdAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -398,6 +451,29 @@ service cloud.firestore {
                        );
 
       allow delete: if false;
+    }
+
+    // Monotonic ticket number counter (only 'tickets' document allowed)
+    match /counters/{counterId} {
+      allow get: if counterId == 'tickets' && isSignedInUser();
+      allow create: if counterId == 'tickets' &&
+                       isSignedInUser() &&
+                       isValidTicketCounter(request.resource.data);
+      allow update: if counterId == 'tickets' &&
+                       isSignedInUser() &&
+                       isValidTicketCounter(request.resource.data) &&
+                       request.resource.data.lastNumber == resource.data.lastNumber + 1;
+      allow list, delete: if false;
+    }
+
+    // Short numbered date-invitation tickets (#t=1, #t=2, ...)
+    match /tickets/{ticketId} {
+      // Public single-document get so recipients with a short link can open the invitation without logging in
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedInUser() &&
+                       isValidTicket(request.resource.data);
+      allow update, delete: if false;
     }
   }
 }

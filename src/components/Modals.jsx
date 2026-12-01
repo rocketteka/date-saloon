@@ -3,15 +3,19 @@ import { Check, Copy, ImagePlus, Link2, LogOut, Mail, Send, Sparkles, UserPlus, 
 import { CATEGORIES } from '../data/dates';
 import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
 import { compressImageFile, extractYouTubeId, getYouTubeThumbnail, isInstagramUrl } from '../utils/mediaLinks';
+import { createShortTicket } from '../services/firebaseDb';
+import { isFirebaseConfigured } from '../lib/firebase';
 import { encodeTicketPayload } from './EnvelopeTicketView';
 
-export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
+export function DateTicketModal({ dateItem, config, accountUid, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
   const [place, setPlace] = useState('Напишу точный адрес за час до встречи');
   const [note, setNote] = useState(dateItem.dressCode || 'Бери только хорошее настроение');
   const [linkCopied, setLinkCopied] = useState(false);
+  const [creatingLink, setCreatingLink] = useState(false);
+  const [cachedTicket, setCachedTicket] = useState({ key: '', url: '' });
 
-  const buildTicketUrl = () => {
+  const buildFallbackTicketUrl = () => {
     const encoded = encodeTicketPayload({
       title: dateItem.title,
       subtitle: dateItem.subtitle || '',
@@ -24,8 +28,42 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
     return `${window.location.origin}${window.location.pathname}#ticket=${encoded}`;
   };
 
+  const getOrCreateTicketUrl = async () => {
+    const payload = {
+      title: dateItem.title,
+      subtitle: dateItem.subtitle || '',
+      when,
+      place,
+      note,
+      p1: config.partner1Name,
+      p2: config.partner2Name,
+    };
+    const cacheKey = JSON.stringify(payload);
+    if (cachedTicket.key === cacheKey && cachedTicket.url) {
+      return cachedTicket.url;
+    }
+
+    if (isFirebaseConfigured && accountUid) {
+      setCreatingLink(true);
+      try {
+        const shortNum = await createShortTicket(payload, accountUid);
+        const shortUrl = `${window.location.origin}${window.location.pathname}#t=${shortNum}`;
+        setCachedTicket({ key: cacheKey, url: shortUrl });
+        return shortUrl;
+      } catch {
+        // Fallback to encoded URL if Firestore rules are not yet published
+      } finally {
+        setCreatingLink(false);
+      }
+    }
+
+    const fallbackUrl = buildFallbackTicketUrl();
+    setCachedTicket({ key: cacheKey, url: fallbackUrl });
+    return fallbackUrl;
+  };
+
   const copyTelegramText = async () => {
-    const url = buildTicketUrl();
+    const url = await getOrCreateTicketUrl();
     const text = [
       `✨ Приглашение на свидание: ${dateItem.title}`,
       `Для: ${config.partner2Name} (от ${config.partner1Name})`,
@@ -40,29 +78,29 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
 
     try {
       await navigator.clipboard.writeText(text);
-      onNotify('Текст приглашения со ссылкой скопирован!');
+      onNotify('Текст приглашения с короткой ссылкой скопирован!');
     } catch {
       onNotify('Не удалось скопировать автоматически — выдели текст вручную.');
     }
   };
 
   const copyTicketLink = async () => {
-    const url = buildTicketUrl();
+    const url = await getOrCreateTicketUrl();
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2200);
-      onNotify('Ссылка на свидание скопирована — можно отправлять в мессенджер ♥');
+      onNotify(`Ссылка скопирована: ${url}`);
     } catch {
       onNotify('Не удалось скопировать автоматически.');
     }
   };
 
   const sendTicketInvitation = async () => {
-    const url = buildTicketUrl();
+    const url = await getOrCreateTicketUrl();
     try {
       await navigator.clipboard.writeText(url);
-      onNotify('Ссылка на конверт-приглашение скопирована и открыта в новой вкладке ♥');
+      onNotify('Короткая ссылка на конверт скопирована и открыта в новой вкладке ♥');
     } catch {
       onNotify('Открываю конверт-приглашение в новой вкладке ♥');
     }
@@ -118,15 +156,30 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-          <button type="button" className="btn-primary" onClick={sendTicketInvitation}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={sendTicketInvitation}
+            disabled={creatingLink}
+          >
             <Send size={16} />
-            Отправить билет на свидание
+            {creatingLink ? 'Создаю ссылку...' : 'Отправить билет на свидание'}
           </button>
-          <button type="button" className="btn-secondary" onClick={copyTicketLink}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={copyTicketLink}
+            disabled={creatingLink}
+          >
             {linkCopied ? <Check size={16} /> : <Link2 size={16} />}
             {linkCopied ? 'Ссылка скопирована' : 'Скопировать ссылку'}
           </button>
-          <button type="button" className="btn-secondary" onClick={copyTelegramText}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={copyTelegramText}
+            disabled={creatingLink}
+          >
             <Copy size={16} />
             Скопировать текст
           </button>

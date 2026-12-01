@@ -13,6 +13,7 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   writeBatch,
@@ -202,4 +203,44 @@ export function subscribeCoupleSession(coupleId, onUpdate) {
       onUpdate({ id: snap.id, ...snap.data() });
     }
   });
+}
+
+export async function createShortTicket(ticketData, ownerUid) {
+  if (!isFirebaseConfigured || !db || !ownerUid) {
+    throw new Error('Firebase auth required');
+  }
+  const counterRef = doc(db, 'counters', 'tickets');
+  const nextNum = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(counterRef);
+    const current = snap.exists() && typeof snap.data().lastNumber === 'number'
+      ? snap.data().lastNumber
+      : 0;
+    const next = current + 1;
+    tx.set(counterRef, {
+      lastNumber: next,
+      updatedAt: serverTimestamp(),
+    });
+    const ticketRef = doc(db, 'tickets', String(next));
+    tx.set(ticketRef, {
+      num: next,
+      title: String(ticketData.title || '').slice(0, 150),
+      subtitle: String(ticketData.subtitle || '').slice(0, 250),
+      when: String(ticketData.when || '').slice(0, 150),
+      place: String(ticketData.place || '').slice(0, 200),
+      note: String(ticketData.note || '').slice(0, 500),
+      p1: String(ticketData.p1 || '').slice(0, 80),
+      p2: String(ticketData.p2 || '').slice(0, 80),
+      ownerUid,
+      createdAt: serverTimestamp(),
+    });
+    return next;
+  });
+  return String(nextNum);
+}
+
+export async function getShortTicket(ticketId) {
+  if (!isFirebaseConfigured || !db || !ticketId) return null;
+  const snap = await getDoc(doc(db, 'tickets', String(ticketId)));
+  if (!snap.exists()) return null;
+  return snap.data();
 }

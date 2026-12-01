@@ -37,6 +37,7 @@ import {
   addDateToFirestore,
   deleteDateFromFirestore,
   ensureGuestAuth,
+  getShortTicket,
   getUserProfile,
   joinCoupleByInviteCode,
   logoutFirebase,
@@ -73,8 +74,19 @@ function parseInviteCoupleId(hashStr) {
   return match ? match[1] : '';
 }
 
+function parseShortTicketId(hashStr) {
+  if (!hashStr) return '';
+  const match = hashStr.match(/(?:^|[#&])t=([0-9]+)/);
+  return match ? match[1] : '';
+}
+
 export default function App() {
-  const [sharedTicket] = useState(() => decodeTicketPayload(window.location.hash));
+  const [sharedTicket, setSharedTicket] = useState(() => decodeTicketPayload(window.location.hash));
+  const [shortTicketId] = useState(() => parseShortTicketId(window.location.hash));
+  const [shortTicketLoading, setShortTicketLoading] = useState(
+    () => Boolean(parseShortTicketId(window.location.hash))
+  );
+  const [shortTicketError, setShortTicketError] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [isSharedVisit, setIsSharedVisit] = useState(false);
   const [currentAccount, setCurrentAccount] = useState(null);
@@ -123,6 +135,29 @@ export default function App() {
     const t = setTimeout(() => setToast(''), 3200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (!shortTicketId) return undefined;
+    let active = true;
+    getShortTicket(shortTicketId)
+      .then((data) => {
+        if (!active) return;
+        if (data && data.title) {
+          setSharedTicket(data);
+        } else {
+          setShortTicketError(true);
+        }
+      })
+      .catch(() => {
+        if (active) setShortTicketError(true);
+      })
+      .finally(() => {
+        if (active) setShortTicketLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [shortTicketId]);
 
   // Hydrate: URL hash (#c=coupleId or #s=payload) OR Firebase Auth / LocalStorage
   useEffect(() => {
@@ -612,6 +647,31 @@ export default function App() {
     settingFilter !== 'any' ||
     energyFilter !== 'any';
 
+  if (shortTicketLoading) {
+    return (
+      <div className="env-page">
+        <div className="grain-overlay" />
+        <div className="env-stage-wrap">
+          <p className="env-sub">Открываем конверт-приглашение...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (shortTicketError) {
+    return (
+      <div className="env-page">
+        <div className="grain-overlay" />
+        <div className="env-stage-wrap">
+          <h1 className="env-heading">Конверт не найден</h1>
+          <p className="env-sub">
+            Проверь ссылку на приглашение или попроси отправить её ещё раз.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (sharedTicket) {
     return <EnvelopeTicketView ticket={sharedTicket} />;
   }
@@ -1062,6 +1122,7 @@ export default function App() {
         <DateTicketModal
           dateItem={ticketDate}
           config={config}
+          accountUid={currentAccount?.uid}
           onClose={() => setTicketDate(null)}
           onNotify={notify}
         />
