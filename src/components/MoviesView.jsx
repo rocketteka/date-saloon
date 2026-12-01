@@ -22,6 +22,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_lalaland',
     title: 'Ла-Ла Ленд',
+    enTitle: 'La La Land',
     genre: 'Романтика · Мюзикл',
     genreId: 'romance',
     year: '2016',
@@ -31,6 +32,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_interstellar',
     title: 'Интерстеллар',
+    enTitle: 'Interstellar',
     genre: 'Фантастика · Драма',
     genreId: 'scifi',
     year: '2014',
@@ -40,6 +42,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_about_time',
     title: 'Бойфренд из будущего',
+    enTitle: 'About Time',
     genre: 'Ромком · Уютный',
     genreId: 'romance',
     year: '2013',
@@ -49,6 +52,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_knives_out',
     title: 'Достать ножи',
+    enTitle: 'Knives Out',
     genre: 'Детектив · Комедия',
     genreId: 'thriller',
     year: '2019',
@@ -58,6 +62,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_pride',
     title: 'Гордость и предубеждение',
+    enTitle: 'Pride and Prejudice 2005',
     genre: 'Классика · Романтика',
     genreId: 'romance',
     year: '2005',
@@ -67,6 +72,7 @@ const STARTER_MOVIES = [
   {
     id: 'm_inception',
     title: 'Начало',
+    enTitle: 'Inception',
     genre: 'Триллер · Фантастика',
     genreId: 'scifi',
     year: '2010',
@@ -128,8 +134,8 @@ export default function MoviesView({
     );
     if (missing.length === 0) return undefined;
 
-    missing.slice(0, 6).forEach((m) => {
-      fetchMoviePosterOnline(m.title).then((url) => {
+    missing.slice(0, 8).forEach((m) => {
+      fetchMoviePosterOnline(m.title, m.enTitle || '').then((url) => {
         if (!cancelled && url) {
           setPosterCache((prev) => ({ ...prev, [m.id]: url }));
         }
