@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Cat,
+  CheckCircle2,
   Dices,
   Heart,
   Layers,
   Pencil,
   Plus,
+  RotateCcw,
   Send,
   Settings2,
   SlidersHorizontal,
@@ -527,6 +529,24 @@ export default function App() {
     });
   };
 
+  const unmarkDateCompleted = (dateId) => {
+    if (!dateId) return;
+    setDateOverrides((prev) => {
+      if (!prev[dateId]?.completed) return prev;
+      const nextEntry = { ...prev[dateId], completed: false, completedAt: '' };
+      const nextOverrides = { ...prev, [dateId]: nextEntry };
+      syncCouplePatch({ dateOverrides: nextOverrides });
+      return nextOverrides;
+    });
+    notify('Свидание возвращено в активные ♥');
+  };
+
+  const completedDates = useMemo(() => {
+    return allDates
+      .filter((d) => d.completed)
+      .sort((a, b) => String(b.completedAt || '').localeCompare(String(a.completedAt || '')));
+  }, [allDates]);
+
   const filteredDates = useMemo(() => {
     return allDates.filter((d) => {
       if (categoryFilter !== 'all' && d.category !== categoryFilter) return false;
@@ -774,6 +794,17 @@ export default function App() {
               <Cat size={15} />
               Тамагочи
             </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'visited' ? 'active' : ''}`}
+              onClick={() => setActiveTab('visited')}
+            >
+              <CheckCircle2 size={15} />
+              Уже сходили
+              {completedDates.length > 0 && (
+                <span className="nav-badge">{completedDates.length}</span>
+              )}
+            </button>
           </nav>
 
           <button
@@ -867,7 +898,7 @@ export default function App() {
         </section>
 
         {/* Filter Strip */}
-        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && (
+        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && (
           <div className="filter-strip">
             <div className="chip-group">
               {CATEGORIES.map((cat) => (
@@ -1143,6 +1174,79 @@ export default function App() {
             }}
             onNotify={notify}
           />
+        )}
+
+        {/* TAB 6: Visited / Completed Dates */}
+        {activeTab === 'visited' && (
+          <section>
+            <div className="matches-header">
+              <div>
+                <h2 className="section-heading">Куда уже сходили</h2>
+                <p className="section-sub">
+                  Ваша коллекция проведённых свиданий и отправленных приглашений ♥
+                </p>
+              </div>
+              <button type="button" className="btn-primary" onClick={() => setActiveTab('matches')}>
+                Выбрать следующее
+              </button>
+            </div>
+
+            {completedDates.length === 0 ? (
+              <div className="panel-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
+                <CheckCircle2 size={36} color="#c86d5b" style={{ marginBottom: 10 }} />
+                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 30, margin: '0 0 8px' }}>
+                  Пока здесь пусто
+                </h3>
+                <p className="section-sub" style={{ maxWidth: 440, margin: '0 auto 20px' }}>
+                  Как только вы выберете свидание и отправите билет-приглашение, оно автоматически появится в вашей истории.
+                </p>
+                <button type="button" className="btn-primary" onClick={() => setActiveTab('matches')}>
+                  Перейти к совпадениям
+                </button>
+              </div>
+            ) : (
+              <div className="catalog-grid">
+                {completedDates.map((item) => {
+                  const visitedDateLabel = item.completedAt
+                    ? new Date(item.completedAt).toLocaleDateString('ru-RU', {
+                        day: 'numeric',
+                        month: 'long',
+                      })
+                    : '';
+                  return (
+                    <article className="catalog-card" key={item.id}>
+                      <DateArtwork
+                        theme={item.artTheme}
+                        imageUrl={item.imageUrl}
+                        sourceUrl={item.sourceUrl}
+                      />
+                      <div className="catalog-card-body">
+                        <div className="card-meta-row">
+                          <span className="meta-pill accent">
+                            ✓ Сходили{visitedDateLabel ? ` · ${visitedDateLabel}` : ''}
+                          </span>
+                          <span className="meta-pill">{BUDGET_SYMBOLS[item.budget]}</span>
+                        </div>
+                        <h3>{item.title}</h3>
+                        <p className="card-subtitle">{item.subtitle}</p>
+                        <p className="card-desc">{item.description}</p>
+                        <div className="catalog-card-actions">
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => unmarkDateCompleted(item.id)}
+                          >
+                            <RotateCcw size={14} />
+                            Повторить снова
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
       </div>
 
