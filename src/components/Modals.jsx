@@ -9,29 +9,9 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
   const [place, setPlace] = useState('Напишу точный адрес за час до встречи');
   const [note, setNote] = useState(dateItem.dressCode || 'Бери только хорошее настроение');
+  const [linkCopied, setLinkCopied] = useState(false);
 
-  const copyTelegramText = async () => {
-    const text = [
-      `✨ Приглашение на свидание: ${dateItem.title}`,
-      `Для: ${config.partner2Name} (от ${config.partner1Name})`,
-      `🗓 Когда: ${when}`,
-      `📍 Где: ${place}`,
-      `💫 Заметка: ${note}`,
-      '',
-      dateItem.secretTouch ? `Маленький штрих: ${dateItem.secretTouch}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    try {
-      await navigator.clipboard.writeText(text);
-      onNotify('Текст приглашения скопирован для отправки!');
-    } catch {
-      onNotify('Не удалось скопировать автоматически — выдели текст вручную.');
-    }
-  };
-
-  const sendTicketInvitation = async () => {
+  const buildTicketUrl = () => {
     const encoded = encodeTicketPayload({
       title: dateItem.title,
       subtitle: dateItem.subtitle || '',
@@ -41,7 +21,45 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
       p1: config.partner1Name,
       p2: config.partner2Name,
     });
-    const url = `${window.location.origin}${window.location.pathname}#ticket=${encoded}`;
+    return `${window.location.origin}${window.location.pathname}#ticket=${encoded}`;
+  };
+
+  const copyTelegramText = async () => {
+    const url = buildTicketUrl();
+    const text = [
+      `✨ Приглашение на свидание: ${dateItem.title}`,
+      `Для: ${config.partner2Name} (от ${config.partner1Name})`,
+      `🗓 Когда: ${when}`,
+      `📍 Где: ${place}`,
+      `💫 Заметка: ${note}`,
+      '',
+      `💌 Открыть конверт: ${url}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Текст приглашения со ссылкой скопирован!');
+    } catch {
+      onNotify('Не удалось скопировать автоматически — выдели текст вручную.');
+    }
+  };
+
+  const copyTicketLink = async () => {
+    const url = buildTicketUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2200);
+      onNotify('Ссылка на свидание скопирована — можно отправлять в мессенджер ♥');
+    } catch {
+      onNotify('Не удалось скопировать автоматически.');
+    }
+  };
+
+  const sendTicketInvitation = async () => {
+    const url = buildTicketUrl();
     try {
       await navigator.clipboard.writeText(url);
       onNotify('Ссылка на конверт-приглашение скопирована и открыта в новой вкладке ♥');
@@ -103,6 +121,10 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
           <button type="button" className="btn-primary" onClick={sendTicketInvitation}>
             <Send size={16} />
             Отправить билет на свидание
+          </button>
+          <button type="button" className="btn-secondary" onClick={copyTicketLink}>
+            {linkCopied ? <Check size={16} /> : <Link2 size={16} />}
+            {linkCopied ? 'Ссылка скопирована' : 'Скопировать ссылку'}
           </button>
           <button type="button" className="btn-secondary" onClick={copyTelegramText}>
             <Copy size={16} />
