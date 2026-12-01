@@ -62,7 +62,7 @@ export default function SpotifyPlaylistsBlock({
 
   return (
     <div className="spotify-section">
-      <div className="matches-header" style={{ marginTop: 36 }}>
+      <div className="matches-header">
         <div>
           <h2 className="section-heading" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Music2 size={24} color="#7a213b" />

@@ -6,6 +6,7 @@ import {
   Dices,
   Heart,
   Layers,
+  Music2,
   Pencil,
   Plus,
   RotateCcw,
@@ -806,6 +807,14 @@ export default function App() {
                 <span className="nav-badge">{completedDates.length}</span>
               )}
             </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'music' ? 'active' : ''}`}
+              onClick={() => setActiveTab('music')}
+            >
+              <Music2 size={15} />
+              Наши песни
+            </button>
           </nav>
 
           <button
@@ -899,7 +908,7 @@ export default function App() {
         </section>
 
         {/* Filter Strip */}
-        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && (
+        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && (
           <div className="filter-strip">
             <div className="chip-group">
               {CATEGORIES.map((cat) => (
@@ -1247,21 +1256,24 @@ export default function App() {
                 })}
               </div>
             )}
-
-            <SpotifyPlaylistsBlock
-              config={config}
-              spotifyData={dateOverrides._spotify || {}}
-              onSaveSpotify={(nextSpotify) => {
-                const nextOverrides = {
-                  ...dateOverrides,
-                  _spotify: nextSpotify,
-                };
-                setDateOverrides(nextOverrides);
-                syncCouplePatch({ dateOverrides: nextOverrides });
-              }}
-              onNotify={notify}
-            />
           </section>
+        )}
+
+        {/* TAB 7: Our Songs / Spotify */}
+        {activeTab === 'music' && (
+          <SpotifyPlaylistsBlock
+            config={config}
+            spotifyData={dateOverrides._spotify || {}}
+            onSaveSpotify={(nextSpotify) => {
+              const nextOverrides = {
+                ...dateOverrides,
+                _spotify: nextSpotify,
+              };
+              setDateOverrides(nextOverrides);
+              syncCouplePatch({ dateOverrides: nextOverrides });
+            }}
+            onNotify={notify}
+          />
         )}
       </div>
 
