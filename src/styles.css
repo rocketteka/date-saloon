@@ -2776,3 +2776,23 @@ body::after {
   color: var(--ink-secondary);
   line-height: 1.45;
 }
+
+/* ========== COMPLETED / VISITED DATE CARD ========== */
+.catalog-card.is-completed {
+  opacity: 0.6;
+  filter: grayscale(0.45);
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+.catalog-card.is-completed:hover {
+  transform: none;
+}
+
+.catalog-card.is-completed .btn-primary:disabled,
+.catalog-card.is-completed .mini-btn:disabled {
+  background: rgba(122, 33, 59, 0.14);
+  color: #6b4c56;
+  box-shadow: none;
+  cursor: not-allowed;
+  pointer-events: none;
+}

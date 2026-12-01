@@ -7,7 +7,7 @@ import { createShortTicket } from '../services/firebaseDb';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { encodeTicketPayload } from './EnvelopeTicketView';
 
-export function DateTicketModal({ dateItem, config, accountUid, onClose, onNotify }) {
+export function DateTicketModal({ dateItem, config, accountUid, onMarkCompleted, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
   const [place, setPlace] = useState('Напишу точный адрес за час до встречи');
   const [note, setNote] = useState(dateItem.dressCode || 'Бери только хорошее настроение');
@@ -86,6 +86,7 @@ export function DateTicketModal({ dateItem, config, accountUid, onClose, onNotif
 
   const copyTicketLink = async () => {
     const url = await getOrCreateTicketUrl();
+    if (onMarkCompleted) onMarkCompleted(dateItem.id);
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
@@ -98,6 +99,7 @@ export function DateTicketModal({ dateItem, config, accountUid, onClose, onNotif
 
   const sendTicketInvitation = async () => {
     const url = await getOrCreateTicketUrl();
+    if (onMarkCompleted) onMarkCompleted(dateItem.id);
     try {
       await navigator.clipboard.writeText(url);
       onNotify('Короткая ссылка на конверт скопирована и открыта в новой вкладке ♥');

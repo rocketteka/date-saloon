@@ -505,11 +505,27 @@ export default function App() {
 
   const baseDates = firebaseCatalogDates || INITIAL_DATES;
   const allDates = useMemo(() => {
-    const mergedBase = baseDates.map((d) =>
-      dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d
-    );
-    return [...customDates, ...mergedBase];
+    const mergeOverride = (d) =>
+      dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d;
+    return [...customDates.map(mergeOverride), ...baseDates.map(mergeOverride)];
   }, [customDates, baseDates, dateOverrides]);
+
+  const markDateCompleted = (dateId) => {
+    if (!dateId) return;
+    setDateOverrides((prev) => {
+      if (prev[dateId]?.completed) return prev;
+      const nextOverrides = {
+        ...prev,
+        [dateId]: {
+          ...(prev[dateId] || {}),
+          completed: true,
+          completedAt: new Date().toISOString(),
+        },
+      };
+      syncCouplePatch({ dateOverrides: nextOverrides });
+      return nextOverrides;
+    });
+  };
 
   const filteredDates = useMemo(() => {
     return allDates.filter((d) => {
@@ -533,7 +549,12 @@ export default function App() {
         bothSuper: votesP1[d.id] === 'super' && votesP2[d.id] === 'super',
         anySuper: votesP1[d.id] === 'super' || votesP2[d.id] === 'super',
       }))
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => {
+        if (Boolean(a.completed) !== Boolean(b.completed)) {
+          return a.completed ? 1 : -1;
+        }
+        return b.score - a.score;
+      });
   }, [allDates, votesP1, votesP2]);
 
   const handleVote = (turn, dateId, choice) => {
@@ -890,7 +911,7 @@ export default function App() {
         {/* TAB 1: Dual Swipe */}
         {activeTab === 'swipe' && (
           <SwipeDeck
-            dates={filteredDates}
+            dates={filteredDates.filter((d) => !d.completed)}
             config={config}
             votesP1={votesP1}
             votesP2={votesP2}
@@ -930,7 +951,10 @@ export default function App() {
                 const activeLikesMap = partnerRole === 2 ? votesP2 : votesP1;
                 const isLoved = activeLikesMap[item.id] === 'yes' || activeLikesMap[item.id] === 'super';
                 return (
-                  <article className="catalog-card" key={item.id}>
+                  <article
+                    className={`catalog-card ${item.completed ? 'is-completed' : ''}`}
+                    key={item.id}
+                  >
                     <DateArtwork
                       theme={item.artTheme}
                       imageUrl={item.imageUrl}
@@ -990,10 +1014,11 @@ export default function App() {
                           <button
                             type="button"
                             className="mini-btn"
+                            disabled={Boolean(item.completed)}
                             onClick={() => setTicketDate(item)}
                           >
                             <Ticket size={14} />
-                            Билет
+                            {item.completed ? 'Сходили ✓' : 'Билет'}
                           </button>
                         </div>
                       </div>
@@ -1042,7 +1067,10 @@ export default function App() {
             ) : (
               <div className="catalog-grid">
                 {matches.map((item) => (
-                  <article className="catalog-card" key={item.id}>
+                  <article
+                    className={`catalog-card ${item.completed ? 'is-completed' : ''}`}
+                    key={item.id}
+                  >
                     <DateArtwork
                       theme={item.artTheme}
                       imageUrl={item.imageUrl}
@@ -1078,10 +1106,11 @@ export default function App() {
                           type="button"
                           className="btn-primary"
                           style={{ padding: '8px 14px', fontSize: 13 }}
+                          disabled={Boolean(item.completed)}
                           onClick={() => setTicketDate(item)}
                         >
                           <Ticket size={14} />
-                          Идём сюда!
+                          {item.completed ? 'Уже сходили ✓' : 'Идём сюда!'}
                         </button>
                       </div>
                     </div>
@@ -1095,7 +1124,7 @@ export default function App() {
         {/* TAB 4: Wheel & Scratch Card */}
         {activeTab === 'surprise' && (
           <RouletteAndScratch
-            dates={filteredDates}
+            dates={filteredDates.filter((d) => !d.completed)}
             config={config}
             onSelectForTicket={(item) => setTicketDate(item)}
             onEditSecret={() => setShowSettings(true)}
@@ -1123,6 +1152,7 @@ export default function App() {
           dateItem={ticketDate}
           config={config}
           accountUid={currentAccount?.uid}
+          onMarkCompleted={markDateCompleted}
           onClose={() => setTicketDate(null)}
           onNotify={notify}
         />
