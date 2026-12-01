@@ -836,8 +836,9 @@ export default function App() {
           </button>
         </header>
 
-        {/* Hero Section */}
-        <section className="hero-banner">
+        {/* Hero Section (only on "Выбрать вдвоём" tab) */}
+        {activeTab === 'swipe' && (
+          <section className="hero-banner">
           <div>
             <div className="hero-kicker">
               <Sparkles size={14} style={{ flexShrink: 0 }} /> Где свидание? Что за свидание? Зачем свидание? — Дракс
@@ -906,6 +907,7 @@ export default function App() {
             </button>
           </div>
         </section>
+        )}
 
         {/* Filter Strip */}
         {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && (
