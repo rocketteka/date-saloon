@@ -31,76 +31,194 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
   };
 
   const downloadTicketPng = () => {
+    const W = 1080;
+    const padOuter = 32;
+    const padBorder = 48;
+    const contentX = 92;
+    const contentW = W - contentX * 2; // 896px
+    const colGap = 44;
+    const colW = (contentW - colGap) / 2; // 426px
+    const col2X = contentX + colW + colGap;
+
+    const wrapLines = (ctx, text, maxWidth) => {
+      const raw = String(text || '').trim();
+      if (!raw) return ['—'];
+      const paragraphs = raw.split(/\r?\n/);
+      const lines = [];
+      paragraphs.forEach((para) => {
+        const words = para.split(/\s+/).filter(Boolean);
+        if (words.length === 0) {
+          lines.push('');
+          return;
+        }
+        let current = '';
+        words.forEach((word) => {
+          const test = current ? `${current} ${word}` : word;
+          if (ctx.measureText(test).width <= maxWidth) {
+            current = test;
+          } else {
+            if (current) lines.push(current);
+            // Break overly long single word if needed
+            if (ctx.measureText(word).width > maxWidth) {
+              let chunk = '';
+              for (const ch of word) {
+                if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                  lines.push(chunk);
+                  chunk = ch;
+                } else {
+                  chunk += ch;
+                }
+              }
+              current = chunk;
+            } else {
+              current = word;
+            }
+          }
+        });
+        if (current) lines.push(current);
+      });
+      return lines;
+    };
+
+    const drawRoundedRect = (ctx, x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    // Pass 1: measure wrapped lines to compute exact height
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+
+    mCtx.font = '600 54px Georgia, serif';
+    const titleLines = wrapLines(mCtx, dateItem.title, contentW);
+
+    mCtx.font = '400 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const subtitleLines = dateItem.subtitle ? wrapLines(mCtx, dateItem.subtitle, contentW) : [];
+
+    mCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const whenLines = wrapLines(mCtx, when, colW);
+    const placeLines = wrapLines(mCtx, place, colW);
+    const noteLines = wrapLines(mCtx, note, contentW);
+
+    const topHeaderY = 112;
+    const titleStartY = topHeaderY + 72;
+    const titleLineH = 64;
+    const subtitleStartY = titleStartY + (titleLines.length - 1) * titleLineH + 46;
+    const subtitleLineH = 34;
+    const dividerY = subtitleLines.length > 0
+      ? subtitleStartY + (subtitleLines.length - 1) * subtitleLineH + 38
+      : titleStartY + (titleLines.length - 1) * titleLineH + 44;
+
+    const detailsLabelY = dividerY + 46;
+    const detailsTextY = detailsLabelY + 36;
+    const detailLineH = 36;
+    const twoColRows = Math.max(whenLines.length, placeLines.length);
+
+    const noteLabelY = detailsTextY + (twoColRows - 1) * detailLineH + 54;
+    const noteTextY = noteLabelY + 36;
+    const bottomContentY = noteTextY + (noteLines.length - 1) * detailLineH;
+
+    const H = Math.max(600, bottomContentY + 96);
+
+    // Pass 2: render full ticket PNG
     const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 600;
+    canvas.width = W;
+    canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // Cream card background
-    ctx.fillStyle = '#FAF6F0';
-    ctx.fillRect(0, 0, 1080, 600);
+    // Outer soft cream-rose background
+    ctx.fillStyle = '#FDF6F8';
+    ctx.fillRect(0, 0, W, H);
 
-    // Subtle warm blush gradient band
-    const grad = ctx.createLinearGradient(0, 0, 1080, 600);
-    grad.addColorStop(0, '#FFFDF9');
-    grad.addColorStop(1, '#F3E3DC');
+    // Inner blush gradient card
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#FFFDFB');
+    grad.addColorStop(1, '#FCECF2');
     ctx.fillStyle = grad;
-    ctx.fillRect(28, 28, 1024, 544);
+    drawRoundedRect(ctx, padOuter, padOuter, W - padOuter * 2, H - padOuter * 2, 32);
+    ctx.fill();
 
     // Dashed editorial border
-    ctx.strokeStyle = '#6B2433';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 8]);
-    ctx.strokeRect(42, 42, 996, 516);
+    ctx.strokeStyle = 'rgba(122, 33, 59, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    drawRoundedRect(ctx, padBorder, padBorder, W - padBorder * 2, H - padBorder * 2, 24);
+    ctx.stroke();
     ctx.setLineDash([]);
 
-    // Top label
+    // Top header row (matches preview)
     ctx.fillStyle = '#C86D5B';
-    ctx.font = '700 22px sans-serif';
-    ctx.fillText('ASYLA · ПРИГЛАШЕНИЕ НА СВИДАНИЕ', 80, 102);
+    ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('INVITATION · ASYLA', contentX, topHeaderY);
 
-    ctx.fillStyle = '#685559';
-    ctx.font = '600 22px sans-serif';
-    ctx.fillText(`${config.partner1Name}  ♥  ${config.partner2Name}`, 80, 146);
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      `${config.partner1Name} ♥ ${config.partner2Name}`.toUpperCase(),
+      W - contentX,
+      topHeaderY
+    );
+    ctx.textAlign = 'left';
 
-    // Title wrapping
+    // Title
     ctx.fillStyle = '#251519';
     ctx.font = '600 54px Georgia, serif';
-    const words = dateItem.title.split(' ');
-    let line = '';
-    let y = 228;
-    words.forEach((word) => {
-      const test = line ? `${line} ${word}` : word;
-      if (ctx.measureText(test).width > 900) {
-        ctx.fillText(line, 80, y);
-        line = word;
-        y += 62;
-      } else {
-        line = test;
-      }
+    titleLines.forEach((ln, idx) => {
+      ctx.fillText(ln, contentX, titleStartY + idx * titleLineH);
     });
-    if (line) ctx.fillText(line, 80, y);
+
+    // Subtitle
+    if (subtitleLines.length > 0) {
+      ctx.fillStyle = '#685559';
+      ctx.font = '400 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      subtitleLines.forEach((ln, idx) => {
+        ctx.fillText(ln, contentX, subtitleStartY + idx * subtitleLineH);
+      });
+    }
 
     // Divider
-    ctx.strokeStyle = 'rgba(37, 21, 25, 0.16)';
+    ctx.strokeStyle = 'rgba(37, 21, 25, 0.14)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(80, 385);
-    ctx.lineTo(1000, 385);
+    ctx.moveTo(contentX, dividerY);
+    ctx.lineTo(W - contentX, dividerY);
     ctx.stroke();
 
-    // Details
+    // Details labels
     ctx.fillStyle = '#988689';
-    ctx.font = '700 18px sans-serif';
-    ctx.fillText('КОГДА', 80, 428);
-    ctx.fillText('ГДЕ', 520, 428);
-    ctx.fillText('ЗАМЕТКА / ДРЕСС-КОД', 80, 500);
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('КОГДА', contentX, detailsLabelY);
+    ctx.fillText('ГДЕ', col2X, detailsLabelY);
+
+    // Details values (wrapped)
+    ctx.fillStyle = '#251519';
+    ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    whenLines.forEach((ln, idx) => {
+      ctx.fillText(ln, contentX, detailsTextY + idx * detailLineH);
+    });
+    placeLines.forEach((ln, idx) => {
+      ctx.fillText(ln, col2X, detailsTextY + idx * detailLineH);
+    });
+
+    // Dress-code / Note
+    ctx.fillStyle = '#988689';
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('ДРЕСС-КОД / ЗАМЕТКА', contentX, noteLabelY);
 
     ctx.fillStyle = '#251519';
-    ctx.font = '600 24px sans-serif';
-    ctx.fillText(when.slice(0, 36), 80, 460);
-    ctx.fillText(place.slice(0, 38), 520, 460);
-    ctx.fillText(note.slice(0, 74), 80, 532);
+    ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    noteLines.forEach((ln, idx) => {
+      ctx.fillText(ln, contentX, noteTextY + idx * detailLineH);
+    });
 
     const link = document.createElement('a');
     link.download = `date-ticket-${dateItem.id}.png`;
