@@ -4,6 +4,7 @@ import {
   Cat,
   CheckCircle2,
   Dices,
+  Film,
   Heart,
   Layers,
   Music2,
@@ -58,6 +59,7 @@ import RouletteAndScratch from './components/RouletteAndScratch';
 import TamagotchiView, { DEFAULT_TAMAGOTCHI } from './components/TamagotchiView';
 import EnvelopeTicketView, { decodeTicketPayload } from './components/EnvelopeTicketView';
 import SpotifyPlaylistsBlock from './components/SpotifyPlaylistsBlock';
+import MoviesView from './components/MoviesView';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
@@ -847,6 +849,14 @@ export default function App() {
               <Music2 size={15} />
               Наши песни
             </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'movies' ? 'active' : ''}`}
+              onClick={() => setActiveTab('movies')}
+            >
+              <Film size={15} />
+              Наши фильмы
+            </button>
           </nav>
 
           <button
@@ -942,7 +952,7 @@ export default function App() {
         )}
 
         {/* Filter Strip */}
-        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && (
+        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && activeTab !== 'movies' && (
           <div className="filter-strip">
             <div className="chip-group">
               {CATEGORIES.map((cat) => (
@@ -1302,6 +1312,24 @@ export default function App() {
               const nextOverrides = {
                 ...dateOverrides,
                 _spotify: nextSpotify,
+              };
+              setDateOverrides(nextOverrides);
+              syncCouplePatch({ dateOverrides: nextOverrides });
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {/* TAB 8: Our Movies (Swipe & His/Her Lists) */}
+        {activeTab === 'movies' && (
+          <MoviesView
+            config={config}
+            partnerRole={partnerRole}
+            moviesData={dateOverrides._movies || {}}
+            onSaveMovies={(nextMovies) => {
+              const nextOverrides = {
+                ...dateOverrides,
+                _movies: nextMovies,
               };
               setDateOverrides(nextOverrides);
               syncCouplePatch({ dateOverrides: nextOverrides });
