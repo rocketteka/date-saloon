@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Check, Copy, Download, ImagePlus, Link2, LogOut, Mail, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
+import { Check, Copy, ImagePlus, Link2, LogOut, Mail, Send, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
 import { CATEGORIES } from '../data/dates';
 import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
 import { compressImageFile, extractYouTubeId, getYouTubeThumbnail, isInstagramUrl } from '../utils/mediaLinks';
+import { encodeTicketPayload } from './EnvelopeTicketView';
 
 export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
   const [when, setWhen] = useState('В эту пятницу, 19:30');
@@ -30,201 +31,24 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
     }
   };
 
-  const downloadTicketPng = () => {
-    const W = 1080;
-    const padOuter = 32;
-    const padBorder = 48;
-    const contentX = 92;
-    const contentW = W - contentX * 2; // 896px
-    const colGap = 44;
-    const colW = (contentW - colGap) / 2; // 426px
-    const col2X = contentX + colW + colGap;
-
-    const wrapLines = (ctx, text, maxWidth) => {
-      const raw = String(text || '').trim();
-      if (!raw) return ['—'];
-      const paragraphs = raw.split(/\r?\n/);
-      const lines = [];
-      paragraphs.forEach((para) => {
-        const words = para.split(/\s+/).filter(Boolean);
-        if (words.length === 0) {
-          lines.push('');
-          return;
-        }
-        let current = '';
-        words.forEach((word) => {
-          const test = current ? `${current} ${word}` : word;
-          if (ctx.measureText(test).width <= maxWidth) {
-            current = test;
-          } else {
-            if (current) lines.push(current);
-            // Break overly long single word if needed
-            if (ctx.measureText(word).width > maxWidth) {
-              let chunk = '';
-              for (const ch of word) {
-                if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
-                  lines.push(chunk);
-                  chunk = ch;
-                } else {
-                  chunk += ch;
-                }
-              }
-              current = chunk;
-            } else {
-              current = word;
-            }
-          }
-        });
-        if (current) lines.push(current);
-      });
-      return lines;
-    };
-
-    const drawRoundedRect = (ctx, x, y, w, h, r) => {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-    };
-
-    // Pass 1: measure wrapped lines to compute exact height
-    const measureCanvas = document.createElement('canvas');
-    const mCtx = measureCanvas.getContext('2d');
-
-    mCtx.font = '600 54px Georgia, serif';
-    const titleLines = wrapLines(mCtx, dateItem.title, contentW);
-
-    mCtx.font = '400 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    const subtitleLines = dateItem.subtitle ? wrapLines(mCtx, dateItem.subtitle, contentW) : [];
-
-    mCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    const whenLines = wrapLines(mCtx, when, colW);
-    const placeLines = wrapLines(mCtx, place, colW);
-    const noteLines = wrapLines(mCtx, note, contentW);
-
-    const topHeaderY = 112;
-    const titleStartY = topHeaderY + 72;
-    const titleLineH = 64;
-    const subtitleStartY = titleStartY + (titleLines.length - 1) * titleLineH + 46;
-    const subtitleLineH = 34;
-    const dividerY = subtitleLines.length > 0
-      ? subtitleStartY + (subtitleLines.length - 1) * subtitleLineH + 38
-      : titleStartY + (titleLines.length - 1) * titleLineH + 44;
-
-    const detailsLabelY = dividerY + 46;
-    const detailsTextY = detailsLabelY + 36;
-    const detailLineH = 36;
-    const twoColRows = Math.max(whenLines.length, placeLines.length);
-
-    const noteLabelY = detailsTextY + (twoColRows - 1) * detailLineH + 54;
-    const noteTextY = noteLabelY + 36;
-    const bottomContentY = noteTextY + (noteLines.length - 1) * detailLineH;
-
-    const H = Math.max(600, bottomContentY + 96);
-
-    // Pass 2: render full ticket PNG
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-
-    // Outer soft cream-rose background
-    ctx.fillStyle = '#FDF6F8';
-    ctx.fillRect(0, 0, W, H);
-
-    // Inner blush gradient card
-    const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#FFFDFB');
-    grad.addColorStop(1, '#FCECF2');
-    ctx.fillStyle = grad;
-    drawRoundedRect(ctx, padOuter, padOuter, W - padOuter * 2, H - padOuter * 2, 32);
-    ctx.fill();
-
-    // Dashed editorial border
-    ctx.strokeStyle = 'rgba(122, 33, 59, 0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([10, 8]);
-    drawRoundedRect(ctx, padBorder, padBorder, W - padBorder * 2, H - padBorder * 2, 24);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Top header row (matches preview)
-    ctx.fillStyle = '#C86D5B';
-    ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('INVITATION · ASYLA', contentX, topHeaderY);
-
-    ctx.textAlign = 'right';
-    ctx.fillText(
-      `${config.partner1Name} ♥ ${config.partner2Name}`.toUpperCase(),
-      W - contentX,
-      topHeaderY
-    );
-    ctx.textAlign = 'left';
-
-    // Title
-    ctx.fillStyle = '#251519';
-    ctx.font = '600 54px Georgia, serif';
-    titleLines.forEach((ln, idx) => {
-      ctx.fillText(ln, contentX, titleStartY + idx * titleLineH);
+  const sendTicketInvitation = async () => {
+    const encoded = encodeTicketPayload({
+      title: dateItem.title,
+      subtitle: dateItem.subtitle || '',
+      when,
+      place,
+      note,
+      p1: config.partner1Name,
+      p2: config.partner2Name,
     });
-
-    // Subtitle
-    if (subtitleLines.length > 0) {
-      ctx.fillStyle = '#685559';
-      ctx.font = '400 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      subtitleLines.forEach((ln, idx) => {
-        ctx.fillText(ln, contentX, subtitleStartY + idx * subtitleLineH);
-      });
+    const url = `${window.location.origin}${window.location.pathname}#ticket=${encoded}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      onNotify('Ссылка на конверт-приглашение скопирована и открыта в новой вкладке ♥');
+    } catch {
+      onNotify('Открываю конверт-приглашение в новой вкладке ♥');
     }
-
-    // Divider
-    ctx.strokeStyle = 'rgba(37, 21, 25, 0.14)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(contentX, dividerY);
-    ctx.lineTo(W - contentX, dividerY);
-    ctx.stroke();
-
-    // Details labels
-    ctx.fillStyle = '#988689';
-    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('КОГДА', contentX, detailsLabelY);
-    ctx.fillText('ГДЕ', col2X, detailsLabelY);
-
-    // Details values (wrapped)
-    ctx.fillStyle = '#251519';
-    ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    whenLines.forEach((ln, idx) => {
-      ctx.fillText(ln, contentX, detailsTextY + idx * detailLineH);
-    });
-    placeLines.forEach((ln, idx) => {
-      ctx.fillText(ln, col2X, detailsTextY + idx * detailLineH);
-    });
-
-    // Dress-code / Note
-    ctx.fillStyle = '#988689';
-    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('ДРЕСС-КОД / ЗАМЕТКА', contentX, noteLabelY);
-
-    ctx.fillStyle = '#251519';
-    ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    noteLines.forEach((ln, idx) => {
-      ctx.fillText(ln, contentX, noteTextY + idx * detailLineH);
-    });
-
-    const link = document.createElement('a');
-    link.download = `date-ticket-${dateItem.id}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    onNotify('Билет-открытка сохранён в PNG!');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -276,9 +100,9 @@ export function DateTicketModal({ dateItem, config, onClose, onNotify }) {
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-          <button type="button" className="btn-primary" onClick={downloadTicketPng}>
-            <Download size={16} />
-            Скачать билет (PNG)
+          <button type="button" className="btn-primary" onClick={sendTicketInvitation}>
+            <Send size={16} />
+            Отправить билет на свидание
           </button>
           <button type="button" className="btn-secondary" onClick={copyTelegramText}>
             <Copy size={16} />

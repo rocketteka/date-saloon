@@ -2533,3 +2533,246 @@ body::after {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ========== INTERACTIVE ENVELOPE TICKET PAGE ========== */
+.env-page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 20% 20%, #fff7fa 0%, #ffe3ee 48%, #ffd1e3 100%);
+}
+
+.env-stage-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 440px;
+  width: 100%;
+  gap: 14px;
+}
+
+.env-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  color: #7a213b;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 22px rgba(122, 33, 59, 0.1);
+  backdrop-filter: blur(16px);
+}
+
+.env-heading {
+  margin: 4px 0 0;
+  font-family: var(--font-serif);
+  font-size: clamp(30px, 6vw, 42px);
+  line-height: 1.1;
+  color: #3a1220;
+}
+
+.env-sub {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: #6b3b4c;
+  min-height: 24px;
+}
+
+.env-envelope-btn {
+  background: transparent;
+  border: none;
+  padding: 18px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  perspective: 900px;
+}
+
+.env-envelope {
+  position: relative;
+  width: 280px;
+  height: 190px;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.env-envelope.env-shake {
+  animation: envShake 0.22s ease;
+}
+
+@keyframes envShake {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-5deg) scale(1.06); }
+  50% { transform: rotate(5deg) scale(1.08); }
+  75% { transform: rotate(-3deg) scale(1.04); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.env-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #fff5f8 0%, #f5c6d8 100%);
+  box-shadow:
+    0 24px 50px rgba(122, 33, 59, 0.22),
+    inset 0 2px 10px rgba(255, 255, 255, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+}
+
+.env-letter-peek {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 14px;
+  height: 140px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdfb 0%, #fff2f6 100%);
+  border: 1px dashed rgba(122, 33, 59, 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 18px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #c86d5b;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.env-envelope-btn.is-opening .env-letter-peek {
+  transform: translateY(-64px);
+}
+
+.env-front {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 232, 241, 0) 0%, rgba(247, 198, 217, 0.96) 52%, #f1b3cb 100%);
+  clip-path: polygon(0 28%, 50% 62%, 100% 28%, 100% 100%, 0 100%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
+}
+
+.env-flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 112px;
+  background: linear-gradient(165deg, #fff8fa 0%, #f7cde0 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+  transform-origin: top center;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 6px 10px rgba(122, 33, 59, 0.14));
+  z-index: 3;
+}
+
+.env-envelope-btn.is-opening .env-flap {
+  transform: rotateX(175deg);
+}
+
+.env-wax-seal {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  transform: translate(-50%, -50%);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #c84b74 0%, #7a213b 80%);
+  box-shadow:
+    0 8px 18px rgba(122, 33, 59, 0.36),
+    inset 0 2px 6px rgba(255, 255, 255, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  transition: transform 0.3s ease, opacity 0.25s ease;
+}
+
+.env-envelope-btn.is-opening .env-wax-seal {
+  transform: translate(-50%, -50%) scale(1.25);
+  opacity: 0;
+}
+
+.env-progress-wrap {
+  width: 100%;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.env-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(122, 33, 59, 0.15);
+  overflow: hidden;
+}
+
+.env-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b2846 0%, #e0628d 100%);
+  transition: width 0.14s ease;
+}
+
+.env-progress-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7a213b;
+}
+
+.env-revealed-wrap {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.env-letter-spin-in {
+  width: 100%;
+  animation: envSpinClockwise 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes envSpinClockwise {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(360deg);
+  }
+}
+
+.env-ticket-final {
+  margin: 0;
+  padding: 28px 26px;
+  box-shadow: 0 28px 65px rgba(122, 33, 59, 0.2);
+}
+
+.env-ticket-subtitle {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}

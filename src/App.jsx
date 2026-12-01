@@ -52,6 +52,7 @@ import DateArtwork from './components/DateArtwork';
 import SwipeDeck from './components/SwipeDeck';
 import RouletteAndScratch from './components/RouletteAndScratch';
 import TamagotchiView, { DEFAULT_TAMAGOTCHI } from './components/TamagotchiView';
+import EnvelopeTicketView, { decodeTicketPayload } from './components/EnvelopeTicketView';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
@@ -73,6 +74,7 @@ function parseInviteCoupleId(hashStr) {
 }
 
 export default function App() {
+  const [sharedTicket] = useState(() => decodeTicketPayload(window.location.hash));
   const [hydrated, setHydrated] = useState(false);
   const [isSharedVisit, setIsSharedVisit] = useState(false);
   const [currentAccount, setCurrentAccount] = useState(null);
@@ -609,6 +611,10 @@ export default function App() {
     budgetFilter !== 'any' ||
     settingFilter !== 'any' ||
     energyFilter !== 'any';
+
+  if (sharedTicket) {
+    return <EnvelopeTicketView ticket={sharedTicket} />;
+  }
 
   if (!hydrated) return null;
 
