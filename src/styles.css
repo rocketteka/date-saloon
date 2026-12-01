@@ -2796,3 +2796,75 @@ body::after {
   cursor: not-allowed;
   pointer-events: none;
 }
+
+/* ========== SPOTIFY PLAYLISTS IN VISITED TAB ========== */
+.spotify-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spotify-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.spotify-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spotify-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.spotify-card-title {
+  margin: 8px 0 3px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.spotify-card-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.spotify-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.spotify-player-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.spotify-empty {
+  border-radius: 16px;
+  border: 1.5px dashed rgba(122, 33, 59, 0.22);
+  background: rgba(255, 255, 255, 0.56);
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 960px) {
+  .spotify-grid {
+    grid-template-columns: 1fr;
+  }
+}

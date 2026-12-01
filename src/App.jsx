@@ -56,6 +56,7 @@ import SwipeDeck from './components/SwipeDeck';
 import RouletteAndScratch from './components/RouletteAndScratch';
 import TamagotchiView, { DEFAULT_TAMAGOTCHI } from './components/TamagotchiView';
 import EnvelopeTicketView, { decodeTicketPayload } from './components/EnvelopeTicketView';
+import SpotifyPlaylistsBlock from './components/SpotifyPlaylistsBlock';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
@@ -1246,6 +1247,20 @@ export default function App() {
                 })}
               </div>
             )}
+
+            <SpotifyPlaylistsBlock
+              config={config}
+              spotifyData={dateOverrides._spotify || {}}
+              onSaveSpotify={(nextSpotify) => {
+                const nextOverrides = {
+                  ...dateOverrides,
+                  _spotify: nextSpotify,
+                };
+                setDateOverrides(nextOverrides);
+                syncCouplePatch({ dateOverrides: nextOverrides });
+              }}
+              onNotify={notify}
+            />
           </section>
         )}
       </div>
