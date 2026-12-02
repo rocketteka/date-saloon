@@ -1414,12 +1414,19 @@ export default function App() {
           city={config.city}
           initialDate={editingDate}
           onAdd={(newItem) => {
+            setCustomDates((prev) =>
+              prev.some((d) => d.id === newItem.id) ? prev : [newItem, ...prev]
+            );
+            if (categoryFilter !== 'all' && newItem.category !== categoryFilter) {
+              setCategoryFilter('all');
+            }
+            if (budgetFilter !== 'any' && String(newItem.budget) !== String(budgetFilter)) {
+              setBudgetFilter('any');
+            }
             if (isFirebaseConfigured) {
               addDateToFirestore(newItem, currentAccount?.uid, activeCoupleId).catch(() => {});
-            } else {
-              setCustomDates((prev) => [newItem, ...prev]);
             }
-            notify(`Добавлено: «${newItem.title}»`);
+            notify(`Добавлено: «${newItem.title}» — уже ждёт в свайпах ♥`);
           }}
           onSaveEdit={(updated) => {
             if (updated.isCustom) {
