@@ -1,5 +1,5 @@
-// Reliable keyless CORS-enabled movie poster & genre catalog lookup
-// Uses Apple iTunes US movie catalog (full global HD posters) + Wikipedia REST API fallback
+// Reliable CORS-free online movie poster & genre catalog lookup
+// Uses Apple iTunes Search via JSONP (bypasses browser CORS blocks) + Wikipedia API fallback
 
 export const MOVIE_GENRES = [
   { id: 'all', label: 'Все жанры', query: 'romance comedy drama' },
@@ -32,28 +32,71 @@ function upgradePoster(url) {
     .replace('60x60bb', '600x900bb');
 }
 
-async function fetchFromItunes(term, limit = 3) {
-  const q = encodeURIComponent(term.trim());
-  const res = await fetch(
-    `https://itunes.apple.com/search?term=${q}&media=movie&entity=movie&limit=${limit}&country=us`
-  );
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data?.results) ? data.results : [];
+let jsonpSeq = 0;
+
+function fetchFromItunesJsonp(term, limit = 3) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') {
+      resolve([]);
+      return;
+    }
+    const cbName = `__asylaItunesCb_${Date.now()}_${++jsonpSeq}`;
+    const script = document.createElement('script');
+    let settled = false;
+
+    const cleanup = () => {
+      if (script.parentNode) script.parentNode.removeChild(script);
+      try {
+        delete window[cbName];
+      } catch {
+        window[cbName] = undefined;
+      }
+    };
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve([]);
+      }
+    }, 6500);
+
+    window[cbName] = (data) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve(Array.isArray(data?.results) ? data.results : []);
+    };
+
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+
+    const q = encodeURIComponent(term.trim());
+    script.src = `https://itunes.apple.com/search?term=${q}&media=movie&entity=movie&limit=${limit}&country=us&callback=${cbName}`;
+    script.async = true;
+    document.head.appendChild(script);
+  });
 }
 
-async function fetchPosterFromWikipedia(title) {
+async function fetchPosterFromWikipedia(title, lang = 'ru') {
   try {
     const q = encodeURIComponent(title.trim());
+    const suffix = lang === 'ru' ? '%20фильм' : '%20film';
     const searchRes = await fetch(
-      `https://ru.wikipedia.org/w/api.php?action=query&list=search&srsearch=${q}%20фильм&format=json&origin=*&srlimit=2`
+      `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${q}${suffix}&format=json&origin=*&srlimit=2`
     );
     if (!searchRes.ok) return '';
     const searchData = await searchRes.json();
     const pageTitle = searchData?.query?.search?.[0]?.title;
     if (!pageTitle) return '';
     const summaryRes = await fetch(
-      `https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle)}`
+      `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle)}`
     );
     if (!summaryRes.ok) return '';
     const summary = await summaryRes.json();
@@ -67,37 +110,34 @@ export async function fetchMoviePosterOnline(title, enTitle = '') {
   const lookup = (enTitle || title || '').trim();
   if (!lookup) return '';
 
-  try {
-    const results = await fetchFromItunes(lookup, 3);
-    const hit = results.find((r) => r.artworkUrl100);
-    if (hit?.artworkUrl100) {
-      return upgradePoster(hit.artworkUrl100);
-    }
-  } catch {
-    // fall through to Wikipedia
+  const results = await fetchFromItunesJsonp(lookup, 3);
+  const hit = results.find((r) => r.artworkUrl100);
+  if (hit?.artworkUrl100) {
+    return upgradePoster(hit.artworkUrl100);
   }
 
-  return fetchPosterFromWikipedia(title || enTitle);
+  if (enTitle) {
+    const enWiki = await fetchPosterFromWikipedia(enTitle, 'en');
+    if (enWiki) return enWiki;
+  }
+
+  return fetchPosterFromWikipedia(title || enTitle, 'ru');
 }
 
 export async function fetchOnlineMoviesByGenre(genreId = 'romance', limit = 12) {
   const genreObj = MOVIE_GENRES.find((g) => g.id === genreId) || MOVIE_GENRES[1];
-  try {
-    const results = await fetchFromItunes(genreObj.query, limit);
-    return results
-      .filter((r) => r.trackName && r.artworkUrl100)
-      .map((r) => ({
-        id: `itunes_${r.trackId}`,
-        title: r.trackName,
-        genre: GENRE_RU_MAP[r.primaryGenreName] || r.primaryGenreName || genreObj.label,
-        genreId,
-        year: r.releaseDate ? String(r.releaseDate).slice(0, 4) : '',
-        note: (r.shortDescription || r.longDescription || '').slice(0, 150),
-        posterUrl: upgradePoster(r.artworkUrl100),
-        addedBy: 'online',
-        watched: false,
-      }));
-  } catch {
-    return [];
-  }
+  const results = await fetchFromItunesJsonp(genreObj.query, limit);
+  return results
+    .filter((r) => r.trackName && r.artworkUrl100)
+    .map((r) => ({
+      id: `itunes_${r.trackId}`,
+      title: r.trackName,
+      genre: GENRE_RU_MAP[r.primaryGenreName] || r.primaryGenreName || genreObj.label,
+      genreId,
+      year: r.releaseDate ? String(r.releaseDate).slice(0, 4) : '',
+      note: (r.shortDescription || r.longDescription || '').slice(0, 150),
+      posterUrl: upgradePoster(r.artworkUrl100),
+      addedBy: 'online',
+      watched: false,
+    }));
 }
