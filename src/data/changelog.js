@@ -1,7 +1,16 @@
-export const APP_VERSION = 'v1.10.1';
+export const APP_VERSION = 'v1.11.0';
 export const APP_BUILD_DATE = '02.12.2026';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.11.0',
+    date: '2 декабря 2026',
+    title: 'Новый раздел «Wish list»',
+    items: [
+      'Добавлена вкладка «Wish list» рядом с «Наши фильмы» для списков желаний и подарков друг для друга.',
+      'Поддержка ссылок на товары, заметок (размер/цвет), приоритетов и отметки «Подарено / Исполнено» с конфетти.',
+    ],
+  },
   {
     version: 'v1.10.1',
     date: '2 декабря 2026',

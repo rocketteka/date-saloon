@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Dices,
   Film,
+  Gift,
   Heart,
   Layers,
   Music2,
@@ -60,6 +61,7 @@ import TamagotchiView, { DEFAULT_TAMAGOTCHI } from './components/TamagotchiView'
 import EnvelopeTicketView, { decodeTicketPayload } from './components/EnvelopeTicketView';
 import SpotifyPlaylistsBlock from './components/SpotifyPlaylistsBlock';
 import MoviesView from './components/MoviesView';
+import WishlistView from './components/WishlistView';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
@@ -890,6 +892,14 @@ export default function App() {
               <Film size={15} />
               Наши фильмы
             </button>
+            <button
+              type="button"
+              className={`nav-pill ${activeTab === 'wishlist' ? 'active' : ''}`}
+              onClick={() => setActiveTab('wishlist')}
+            >
+              <Gift size={15} />
+              Wish list
+            </button>
           </nav>
 
           <button
@@ -987,7 +997,7 @@ export default function App() {
         )}
 
         {/* Filter Strip */}
-        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && activeTab !== 'movies' && (
+        {activeTab !== 'matches' && activeTab !== 'tamagotchi' && activeTab !== 'visited' && activeTab !== 'music' && activeTab !== 'movies' && activeTab !== 'wishlist' && (
           <div className="filter-strip">
             <div className="chip-group">
               {CATEGORIES.map((cat) => (
@@ -1409,6 +1419,24 @@ export default function App() {
               const nextOverrides = {
                 ...dateOverrides,
                 _movies: nextMovies,
+              };
+              setDateOverrides(nextOverrides);
+              syncCouplePatch({ dateOverrides: nextOverrides });
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {/* TAB 9: Wish list */}
+        {activeTab === 'wishlist' && (
+          <WishlistView
+            config={config}
+            partnerRole={partnerRole}
+            wishlistData={dateOverrides._wishlist || {}}
+            onSaveWishlist={(nextWishlist) => {
+              const nextOverrides = {
+                ...dateOverrides,
+                _wishlist: nextWishlist,
               };
               setDateOverrides(nextOverrides);
               syncCouplePatch({ dateOverrides: nextOverrides });
