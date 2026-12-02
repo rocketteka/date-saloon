@@ -1,7 +1,16 @@
-export const APP_VERSION = 'v1.10.0';
+export const APP_VERSION = 'v1.10.1';
 export const APP_BUILD_DATE = '02.12.2026';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.10.1',
+    date: '2 декабря 2026',
+    title: 'Кэш обложек фильмов в Firestore и пометки автора',
+    items: [
+      'Подгруженные онлайн-обложки фильмов теперь автоматически сохраняются в базе Firestore — при повторном открытии грузятся мгновенно.',
+      'Новые фильмы, добавленные вручную, получают цветную пометку «От Asyla ♥» или «От Kuanysh ✦».',
+    ],
+  },
   {
     version: 'v1.10.0',
     date: '2 декабря 2026',

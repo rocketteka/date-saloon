@@ -40,6 +40,12 @@ export default function MoviesView({
   const [posterCache, setPosterCache] = useState({});
   const fetchedIdsRef = useRef(new Set());
 
+  const savedPosters = moviesData?.posters || {};
+  const mergedPosters = useMemo(
+    () => ({ ...savedPosters, ...posterCache }),
+    [savedPosters, posterCache]
+  );
+
   const [dragX, setDragX] = useState(0);
   const [dragStartX, setDragStartX] = useState(null);
 
@@ -73,11 +79,11 @@ export default function MoviesView({
     };
   }, [genreFilter]);
 
-  // Auto-fetch online posters for ALL personal/curated movies in smooth batches
+  // Auto-fetch online posters for movies missing one, then persist URLs to Firestore
   useEffect(() => {
     let cancelled = false;
     const queue = personalItems.filter(
-      (m) => !m.posterUrl && !posterCache[m.id] && !fetchedIdsRef.current.has(m.id)
+      (m) => !m.posterUrl && !mergedPosters[m.id] && !fetchedIdsRef.current.has(m.id)
     );
     if (queue.length === 0) return undefined;
 
@@ -100,13 +106,19 @@ export default function MoviesView({
       });
       if (Object.keys(updates).length > 0) {
         setPosterCache((prev) => ({ ...prev, ...updates }));
+        onSaveMovies({
+          items: Array.isArray(moviesData?.items) ? moviesData.items : [],
+          votesP1,
+          votesP2,
+          posters: { ...savedPosters, ...updates },
+        });
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [personalItems, posterCache, subTab]);
+  }, [personalItems, mergedPosters, subTab]);
 
   const combinedCatalog = useMemo(() => {
     const seen = new Set();
@@ -122,19 +134,19 @@ export default function MoviesView({
       seen.add(key);
       result.push({
         ...m,
-        posterUrl: m.posterUrl || posterCache[m.id] || '',
+        posterUrl: m.posterUrl || mergedPosters[m.id] || '',
       });
     });
     return result;
-  }, [personalItems, onlineMovies, genreFilter, posterCache]);
+  }, [personalItems, onlineMovies, genreFilter, mergedPosters]);
 
   const allKnownMovies = useMemo(() => {
     const map = new Map();
     [...personalItems, ...onlineMovies].forEach((m) => {
-      map.set(m.id, { ...m, posterUrl: m.posterUrl || posterCache[m.id] || '' });
+      map.set(m.id, { ...m, posterUrl: m.posterUrl || mergedPosters[m.id] || '' });
     });
     return Array.from(map.values());
-  }, [personalItems, onlineMovies, posterCache]);
+  }, [personalItems, onlineMovies, mergedPosters]);
 
   const activeVotes = voterTurn === 2 ? votesP2 : votesP1;
   const unvotedMovies = useMemo(
@@ -177,9 +189,10 @@ export default function MoviesView({
 
   const persist = (next) => {
     onSaveMovies({
-      items: personalItems,
+      items: Array.isArray(moviesData?.items) ? moviesData.items : [],
       votesP1,
       votesP2,
+      posters: mergedPosters,
       ...next,
     });
   };
@@ -230,9 +243,14 @@ export default function MoviesView({
         note: newNote.trim(),
         posterUrl,
         addedBy: addingFor,
+        isUserAdded: true,
         watched: false,
       };
-      persist({ items: [created, ...personalItems] });
+      const existingSaved = Array.isArray(moviesData?.items) ? moviesData.items : [];
+      persist({
+        items: [created, ...existingSaved],
+        posters: posterUrl ? { ...mergedPosters, [created.id]: posterUrl } : mergedPosters,
+      });
       setNewTitle('');
       setNewGenre('');
       setNewNote('');
@@ -536,7 +554,7 @@ export default function MoviesView({
                 ) : (
                   <ul className="movies-list">
                     {col.list.map((m) => {
-                      const thumb = m.posterUrl || posterCache[m.id] || '';
+                      const thumb = m.posterUrl || mergedPosters[m.id] || '';
                       return (
                         <li className="movies-list-item" key={m.id}>
                           <div className="movies-list-left">
@@ -548,7 +566,28 @@ export default function MoviesView({
                               </div>
                             )}
                             <div>
-                              <strong>{m.title}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <strong>{m.title}</strong>
+                                {m.isUserAdded && (
+                                  <span
+                                    className="meta-pill"
+                                    style={{
+                                      fontSize: 10.5,
+                                      padding: '2px 8px',
+                                      background:
+                                        m.addedBy === 'p2'
+                                          ? 'linear-gradient(135deg, #d84b7a 0%, #f07ea5 100%)'
+                                          : 'linear-gradient(135deg, #6b2433 0%, #9b3b52 100%)',
+                                      color: '#fff',
+                                      borderColor: 'transparent',
+                                    }}
+                                  >
+                                    {m.addedBy === 'p2'
+                                      ? `От ${config.partner2Name} ♥`
+                                      : `От ${config.partner1Name} ✦`}
+                                  </span>
+                                )}
+                              </div>
                               <span>{m.genre}{m.note ? ` · ${m.note}` : ''}</span>
                             </div>
                           </div>
