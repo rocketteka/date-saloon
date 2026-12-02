@@ -42,6 +42,7 @@ export default function SwipeDeck({
   const p1Done = dates.length > 0 && dates.every((d) => Boolean(votesP1[d.id]));
   const p2Done = dates.length > 0 && dates.every((d) => Boolean(votesP2[d.id]));
   const showHandoff = playMode === 'same-device' && activeTurn === 1 && p1Done;
+  const showLinkShareDone = playMode === 'link-share' && activeTurn === 1 && p1Done;
   const allFinished = activeTurn === 2 && p2Done;
 
   const triggerChoice = (choice) => {
@@ -171,6 +172,31 @@ export default function SwipeDeck({
               </button>
             </div>
           </div>
+        ) : showLinkShareDone ? (
+          <div className="handoff-card">
+            <div className="handoff-badge">
+              <Check size={16} />
+              Все {dates.length} идей оценены
+            </div>
+            <h3>Готово! Отправь ссылку для {otherName}</h3>
+            <p>
+              Ты уже отметил все текущие карточки. Скопируй персональную ссылку в мессенджер, чтобы {otherName} тоже проголосовала, или сбрось голоса, чтобы пройти заново.
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <button type="button" className="btn-primary" onClick={onCopyShareLink}>
+                <Share2 size={16} />
+                Скопировать ссылку для {otherName}
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenMatches}>
+                <Heart size={16} />
+                Смотреть совпадения
+              </button>
+              <button type="button" className="btn-secondary" onClick={onResetSession}>
+                <RotateCcw size={16} />
+                Сбросить голоса
+              </button>
+            </div>
+          </div>
         ) : (
           <>
             <div className="turn-banner">
@@ -179,7 +205,7 @@ export default function SwipeDeck({
                 <span>Выбирает: {currentName}</span>
               </div>
               <div className="turn-progress">
-                {answeredCount + 1} из {dates.length}
+                {Math.min(answeredCount + 1, dates.length)} из {dates.length}
               </div>
             </div>
 
