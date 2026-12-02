@@ -784,3 +784,40 @@ export function QuickQuizModal({ onApply, onClose }) {
     </div>
   );
 }
+
+export function ChangelogModal({ version, buildDate, entries, onClose }) {
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card changelog-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <h3>История обновлений Asyla</h3>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ink-muted)' }}>
+              Текущий билд: <strong>{version}</strong> · {buildDate}
+            </p>
+          </div>
+          <button type="button" className="icon-close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="changelog-timeline">
+          {entries.map((entry, idx) => (
+            <div className={`changelog-entry ${idx === 0 ? 'latest' : ''}`} key={entry.version}>
+              <div className="changelog-entry-head">
+                <span className="meta-pill accent">{entry.version}</span>
+                <span className="changelog-date">{entry.date}</span>
+              </div>
+              <h4 className="changelog-title">{entry.title}</h4>
+              <ul className="changelog-list">
+                {entry.items.map((text, i) => (
+                  <li key={i}>{text}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

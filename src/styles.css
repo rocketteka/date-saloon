@@ -3319,3 +3319,95 @@ body::after {
   border-radius: 18px;
   margin-bottom: 14px;
 }
+
+/* ========== APP FOOTER & CHANGELOG MODAL ========== */
+.app-footer {
+  margin-top: 48px;
+  padding: 18px 0 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.footer-version-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(14px);
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(122, 33, 59, 0.08);
+  transition: transform 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.footer-version-btn:hover {
+  transform: translateY(-1px);
+  color: #7a213b;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.footer-dot {
+  opacity: 0.45;
+}
+
+.changelog-modal {
+  max-width: 580px;
+}
+
+.changelog-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.changelog-entry {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(122, 33, 59, 0.09);
+}
+
+.changelog-entry.latest {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 238, 245, 0.86) 100%);
+  border-color: rgba(180, 62, 102, 0.28);
+}
+
+.changelog-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.changelog-date {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.changelog-title {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  color: var(--ink);
+}
+
+.changelog-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}

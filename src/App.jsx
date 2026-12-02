@@ -63,10 +63,16 @@ import MoviesView from './components/MoviesView';
 import OnboardingWizard from './components/OnboardingWizard';
 import {
   AddDateModal,
+  ChangelogModal,
   CoupleSettingsModal,
   DateTicketModal,
   QuickQuizModal,
 } from './components/Modals';
+import {
+  APP_BUILD_DATE,
+  APP_VERSION,
+  CHANGELOG_ENTRIES,
+} from './data/changelog';
 
 function parseSharedCoupleId(hashStr) {
   if (!hashStr) return '';
@@ -135,6 +141,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
   const [toast, setToast] = useState('');
 
   const seededRef = useRef(false);
@@ -770,7 +777,16 @@ export default function App() {
           onLoginExisting={handleLoginExisting}
           onCloseReplay={() => setShowTourReplay(false)}
         />
-        {toast && <div className="toast">{toast}</div>}
+        {showChangelog && (
+        <ChangelogModal
+          version={APP_VERSION}
+          buildDate={APP_BUILD_DATE}
+          entries={CHANGELOG_ENTRIES}
+          onClose={() => setShowChangelog(false)}
+        />
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
       </>
     );
   }
@@ -1337,6 +1353,20 @@ export default function App() {
             onNotify={notify}
           />
         )}
+
+        <footer className="app-footer">
+          <button
+            type="button"
+            className="footer-version-btn"
+            onClick={() => setShowChangelog(true)}
+            title="Посмотреть историю обновлений"
+          >
+            <Sparkles size={13} />
+            <span>Asyla · {APP_VERSION}</span>
+            <span className="footer-dot">·</span>
+            <span>История обновлений</span>
+          </button>
+        </footer>
       </div>
 
       {/* Modals */}
@@ -1468,6 +1498,15 @@ export default function App() {
             notify('Подборка собрана под ваше настроение!');
           }}
           onClose={() => setShowQuizModal(false)}
+        />
+      )}
+
+      {showChangelog && (
+        <ChangelogModal
+          version={APP_VERSION}
+          buildDate={APP_BUILD_DATE}
+          entries={CHANGELOG_ENTRIES}
+          onClose={() => setShowChangelog(false)}
         />
       )}
 
