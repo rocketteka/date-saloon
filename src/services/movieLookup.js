@@ -3,6 +3,7 @@
 
 export const MOVIE_GENRES = [
   { id: 'all', label: 'Все жанры', query: 'romance comedy drama' },
+  { id: 'newyear', label: '🎄 Новогодние', query: 'christmas romance holiday' },
   { id: 'romance', label: 'Романтика', query: 'romance love' },
   { id: 'comedy', label: 'Комедия', query: 'romantic comedy' },
   { id: 'scifi', label: 'Фантастика', query: 'sci fi space' },
