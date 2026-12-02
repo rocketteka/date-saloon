@@ -20,6 +20,7 @@ export default function SwipeDeck({
   votesP2,
   activeTurn,
   playMode,
+  onChangeTurn,
   onVote,
   onUndo,
   onPassDevice,
@@ -34,6 +35,8 @@ export default function SwipeDeck({
 
   const currentVotes = activeTurn === 1 ? votesP1 : votesP2;
   const remaining = dates.filter((d) => !currentVotes[d.id]);
+  const p1UnvotedCount = dates.filter((d) => !votesP1[d.id]).length;
+  const p2UnvotedCount = dates.filter((d) => !votesP2[d.id]).length;
   const topCard = remaining[0];
   const nextCard = remaining[1];
   const currentName = activeTurn === 1 ? config.partner1Name : config.partner2Name;
@@ -125,6 +128,30 @@ export default function SwipeDeck({
   return (
     <div className="swipe-layout">
       <div className="swipe-stage">
+        {onChangeTurn && (
+          <div className="movies-turn-bar" style={{ marginBottom: 14 }}>
+            <span>Кто оценивает:</span>
+            <div className="tama-switcher">
+              <button
+                type="button"
+                className={`tama-switch-btn ${activeTurn === 1 ? 'active' : ''}`}
+                onClick={() => onChangeTurn(1)}
+              >
+                {config.partner1Name}
+                {p1UnvotedCount > 0 ? ` (${p1UnvotedCount})` : ''}
+              </button>
+              <button
+                type="button"
+                className={`tama-switch-btn ${activeTurn === 2 ? 'active' : ''}`}
+                onClick={() => onChangeTurn(2)}
+              >
+                {config.partner2Name}
+                {p2UnvotedCount > 0 ? ` (${p2UnvotedCount})` : ''}
+              </button>
+            </div>
+          </div>
+        )}
+
         {dates.length === 0 ? (
           <div className="handoff-card">
             <Sparkles size={32} color="#6b2433" />

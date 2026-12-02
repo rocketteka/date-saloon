@@ -950,7 +950,9 @@ export default function App() {
               type="button"
               className={`mode-row ${playMode === 'link-share' ? 'selected' : ''}`}
               onClick={() => {
+                const myTurn = partnerRole === 2 ? 2 : 1;
                 setPlayMode('link-share');
+                setActiveTurn(myTurn);
                 setActiveTab('swipe');
                 syncCouplePatch({ playMode: 'link-share' });
               }}
@@ -1018,6 +1020,10 @@ export default function App() {
             votesP2={votesP2}
             activeTurn={activeTurn}
             playMode={playMode}
+            onChangeTurn={(turn) => {
+              setActiveTurn(turn);
+              syncCouplePatch({ activeTurn: turn });
+            }}
             onVote={handleVote}
             onUndo={handleUndo}
             onPassDevice={() => {
