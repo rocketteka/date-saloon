@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Check,
@@ -38,6 +38,7 @@ export default function MoviesView({
   const [onlineMovies, setOnlineMovies] = useState([]);
   const [loadingOnline, setLoadingOnline] = useState(false);
   const [posterCache, setPosterCache] = useState({});
+  const fetchedIdsRef = useRef(new Set());
 
   const [dragX, setDragX] = useState(0);
   const [dragStartX, setDragStartX] = useState(null);
@@ -72,25 +73,40 @@ export default function MoviesView({
     };
   }, [genreFilter]);
 
-  // Auto-fetch online posters for personal/starter movies without posterUrl
+  // Auto-fetch online posters for ALL personal/curated movies in smooth batches
   useEffect(() => {
     let cancelled = false;
-    const missing = personalItems.filter(
-      (m) => !m.posterUrl && !posterCache[m.id]
+    const queue = personalItems.filter(
+      (m) => !m.posterUrl && !posterCache[m.id] && !fetchedIdsRef.current.has(m.id)
     );
-    if (missing.length === 0) return undefined;
+    if (queue.length === 0) return undefined;
 
-    missing.slice(0, 8).forEach((m) => {
-      fetchMoviePosterOnline(m.title, m.enTitle || '').then((url) => {
-        if (!cancelled && url) {
-          setPosterCache((prev) => ({ ...prev, [m.id]: url }));
-        }
+    const batchSize = subTab === 'lists' ? 12 : 6;
+    const batch = queue.slice(0, batchSize);
+    batch.forEach((m) => fetchedIdsRef.current.add(m.id));
+
+    Promise.all(
+      batch.map((m) =>
+        fetchMoviePosterOnline(m.title, m.enTitle || '').then((url) => ({
+          id: m.id,
+          url,
+        }))
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      const updates = {};
+      results.forEach(({ id, url }) => {
+        if (url) updates[id] = url;
       });
+      if (Object.keys(updates).length > 0) {
+        setPosterCache((prev) => ({ ...prev, ...updates }));
+      }
     });
+
     return () => {
       cancelled = true;
     };
-  }, [personalItems, posterCache]);
+  }, [personalItems, posterCache, subTab]);
 
   const combinedCatalog = useMemo(() => {
     const seen = new Set();
