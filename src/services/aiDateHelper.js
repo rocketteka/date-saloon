@@ -192,9 +192,9 @@ export async function suggestDateDetailsWithAI(title, city = '') {
     try {
       const ai = getAI(app, { backend: new GoogleAIBackend() });
       const model = getGenerativeModel(ai, {
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         generationConfig: {
-          temperature: 0.75,
+          temperature: 0.85,
           maxOutputTokens: 512,
           responseMimeType: 'application/json',
           responseSchema: DATE_SCHEMA,

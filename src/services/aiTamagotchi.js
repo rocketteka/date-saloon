@@ -86,7 +86,7 @@ export async function generateTamagotchiFromPrompt(promptText) {
     try {
       const ai = getAI(app, { backend: new GoogleAIBackend() });
       const model = getGenerativeModel(ai, {
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         generationConfig: {
           temperature: 0.8,
           maxOutputTokens: 256,
