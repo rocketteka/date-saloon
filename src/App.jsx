@@ -108,6 +108,9 @@ export default function App() {
   const [activeCoupleId, setActiveCoupleId] = useState('');
   const [partnerRole, setPartnerRole] = useState(1);
   const [linkedPartnerEmail, setLinkedPartnerEmail] = useState('');
+  const [coupleOwnerUid, setCoupleOwnerUid] = useState('');
+  const [couplePartnerUid, setCouplePartnerUid] = useState('');
+  const [authorFilter, setAuthorFilter] = useState('all'); // all | p1 | p2 | system
 
   const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise | tamagotchi
   const [playMode, setPlayMode] = useState('same-device'); // same-device | link-share
@@ -329,6 +332,8 @@ export default function App() {
       setLinkedPartnerEmail(
         partnerRole === 2 ? session.ownerEmail || '' : session.partnerEmail || ''
       );
+      if (session.ownerUid) setCoupleOwnerUid(session.ownerUid);
+      if (session.partnerUid) setCouplePartnerUid(session.partnerUid);
       if (!isSharedVisit && partnerRole !== 2 && session.activeTurn) {
         setActiveTurn(session.activeTurn);
       }
@@ -525,10 +530,22 @@ export default function App() {
 
   const baseDates = firebaseCatalogDates || INITIAL_DATES;
   const allDates = useMemo(() => {
-    const mergeOverride = (d) =>
-      dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d;
+    const mergeOverride = (d) => {
+      const merged = dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d;
+      if (merged.isCustom && merged.ownerUid) {
+        const isFromPartner2 =
+          (couplePartnerUid && merged.ownerUid === couplePartnerUid) ||
+          (coupleOwnerUid && merged.ownerUid !== coupleOwnerUid);
+        return {
+          ...merged,
+          addedByRole: isFromPartner2 ? 2 : 1,
+          addedByName: isFromPartner2 ? config.partner2Name : config.partner1Name,
+        };
+      }
+      return merged;
+    };
     return [...customDates.map(mergeOverride), ...baseDates.map(mergeOverride)];
-  }, [customDates, baseDates, dateOverrides]);
+  }, [customDates, baseDates, dateOverrides, coupleOwnerUid, couplePartnerUid, config.partner1Name, config.partner2Name]);
 
   const markDateCompleted = (dateId) => {
     if (!dateId) return;
@@ -1053,8 +1070,33 @@ export default function App() {
               </button>
             </div>
 
+            <div className="chip-group" style={{ marginBottom: 16 }}>
+              {[
+                ['all', 'Все карточки'],
+                ['p2', `От ${config.partner2Name}`],
+                ['p1', `От ${config.partner1Name}`],
+                ['system', 'Базовые'],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`filter-chip ${authorFilter === val ? 'active' : ''}`}
+                  onClick={() => setAuthorFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="catalog-grid">
-              {filteredDates.map((item) => {
+              {filteredDates
+                .filter((item) => {
+                  if (authorFilter === 'p1') return item.addedByRole === 1;
+                  if (authorFilter === 'p2') return item.addedByRole === 2;
+                  if (authorFilter === 'system') return !item.isCustom;
+                  return true;
+                })
+                .map((item) => {
                 const activeLikesMap = partnerRole === 2 ? votesP2 : votesP1;
                 const isLoved = activeLikesMap[item.id] === 'yes' || activeLikesMap[item.id] === 'super';
                 return (
@@ -1069,6 +1111,21 @@ export default function App() {
                     />
                     <div className="catalog-card-body">
                       <div className="card-meta-row">
+                        {item.addedByName && (
+                          <span
+                            className="meta-pill"
+                            style={{
+                              background:
+                                item.addedByRole === 2
+                                  ? 'linear-gradient(135deg, #d84b7a 0%, #f07ea5 100%)'
+                                  : 'linear-gradient(135deg, #6b2433 0%, #9b3b52 100%)',
+                              color: '#fff',
+                              borderColor: 'transparent',
+                            }}
+                          >
+                            От {item.addedByName} {item.addedByRole === 2 ? '♥' : '✦'}
+                          </span>
+                        )}
                         <span className="meta-pill accent">
                           {CATEGORIES.find((c) => c.id === item.category)?.label}
                         </span>
@@ -1420,8 +1477,14 @@ export default function App() {
           city={config.city}
           initialDate={editingDate}
           onAdd={(newItem) => {
+            const enriched = {
+              ...newItem,
+              ownerUid: currentAccount?.uid || (partnerRole === 2 ? couplePartnerUid : coupleOwnerUid) || '',
+              addedByRole: partnerRole === 2 ? 2 : 1,
+              addedByName: partnerRole === 2 ? config.partner2Name : config.partner1Name,
+            };
             setCustomDates((prev) =>
-              prev.some((d) => d.id === newItem.id) ? prev : [newItem, ...prev]
+              prev.some((d) => d.id === enriched.id) ? prev : [enriched, ...prev]
             );
             if (categoryFilter !== 'all' && newItem.category !== categoryFilter) {
               setCategoryFilter('all');

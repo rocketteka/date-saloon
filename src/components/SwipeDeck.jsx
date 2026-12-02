@@ -280,6 +280,21 @@ export default function SwipeDeck({
                   />
                   <div className="card-body">
                     <div className="card-meta-row">
+                      {topCard.addedByName && (
+                        <span
+                          className="meta-pill"
+                          style={{
+                            background:
+                              topCard.addedByRole === 2
+                                ? 'linear-gradient(135deg, #d84b7a 0%, #f07ea5 100%)'
+                                : 'linear-gradient(135deg, #6b2433 0%, #9b3b52 100%)',
+                            color: '#fff',
+                            borderColor: 'transparent',
+                          }}
+                        >
+                          От {topCard.addedByName} {topCard.addedByRole === 2 ? '♥' : '✦'}
+                        </span>
+                      )}
                       <span className="meta-pill accent">{getCategoryLabel(topCard.category)}</span>
                       <span className="meta-pill">{BUDGET_SYMBOLS[topCard.budget]}</span>
                       <span className="meta-pill">{topCard.duration}</span>
