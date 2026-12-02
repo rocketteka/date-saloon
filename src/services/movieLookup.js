@@ -30,8 +30,8 @@ const GENRE_RU_MAP = {
 function upgradePoster(url) {
   if (!url) return '';
   return String(url)
-    .replace('100x100bb', '600x900bb')
-    .replace('60x60bb', '600x900bb');
+    .replace('100x100bb', '600x600bb')
+    .replace('60x60bb', '600x600bb');
 }
 
 let jsonpSeq = 0;
