@@ -8,6 +8,8 @@ export const MOVIE_GENRES = [
   { id: 'comedy', label: 'Комедия', query: 'romantic comedy' },
   { id: 'scifi', label: 'Фантастика', query: 'sci fi space' },
   { id: 'thriller', label: 'Триллер', query: 'mystery thriller' },
+  { id: 'action', label: 'Боевики', query: 'action adventure blockbuster' },
+  { id: 'horror', label: 'Ужасы', query: 'horror scary thriller' },
   { id: 'drama', label: 'Драма', query: 'oscar drama' },
   { id: 'animation', label: 'Мультфильмы', query: 'pixar disney animation' },
 ];
