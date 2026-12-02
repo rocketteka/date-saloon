@@ -189,46 +189,55 @@ export async function suggestDateDetailsWithAI(title, city = '') {
   if (!cleanTitle) return null;
 
   if (isFirebaseConfigured && app) {
-    try {
-      const ai = getAI(app, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, {
-        model: 'gemini-2.5-flash',
-        generationConfig: {
-          temperature: 0.85,
-          maxOutputTokens: 512,
-          responseMimeType: 'application/json',
-          responseSchema: DATE_SCHEMA,
-        },
-      });
-
-      const cityHint = city ? ` Город пары: ${city}.` : '';
-      const prompt = `Ты — заботливый и стильный ассистент по свиданиям для пары в приложении Asyla.${cityHint}
+    const ai = getAI(app, { backend: new GoogleAIBackend() });
+    const cityHint = city ? ` Город пары: ${city}.` : '';
+    const prompt = `Ты — заботливый и стильный ассистент по свиданиям для пары в приложении Asyla.${cityHint}
 Пользователь ввёл название идеи свидания: "${cleanTitle}".
 Заполни остальные поля карточки естественно, тепло и на хорошем русском языке (без банальных штампов).
-Категории: romantic (Романтика), food (Вкусно и уютно), art (Искусство и атмосфера), adventure (Драйв и прогулки), home (Дома вдвоём).
-Бюджет строго число 1, 2 или 3. Формат строго "out" (куда-то пойти) или "in" (дома).`;
+Верни ТОЛЬКО валидный JSON-объект со следующими ключами:
+- subtitle: короткий романтичный или атмосферный слоган (до 80 символов)
+- category: одно из "romantic", "food", "art", "adventure", "home"
+- budget: число 1 (лёгкий), 2 (средний) или 3 (особый повод)
+- setting: "out" (куда-то пойти) или "in" (дома)
+- duration: строка, например "2 ч", "Вечер", "Полдня", "Отпуск"
+- description: тёплое живое описание именно для "${cleanTitle}" (2 предложения)
+- secretTouch: практичный маленький штрих именно для "${cleanTitle}"`;
 
-      const response = await model.generateContent(prompt);
-      const text = response?.response?.text?.();
-      if (text) {
-        const parsed = JSON.parse(text);
-        const validCategories = ['romantic', 'food', 'art', 'adventure', 'home'];
-        const budgetNum = [1, 2, 3].includes(Number(parsed.budget))
-          ? Number(parsed.budget)
-          : 2;
-        return {
-          subtitle: String(parsed.subtitle || '').slice(0, 180),
-          category: validCategories.includes(parsed.category) ? parsed.category : 'romantic',
-          budget: budgetNum,
-          setting: parsed.setting === 'in' ? 'in' : 'out',
-          duration: String(parsed.duration || '2 ч').slice(0, 32),
-          description: String(parsed.description || '').slice(0, 800),
-          secretTouch: String(parsed.secretTouch || '').slice(0, 400),
-          source: 'gemini',
-        };
+    for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+      try {
+        const model = getGenerativeModel(ai, {
+          model: modelName,
+          generationConfig: {
+            temperature: 0.85,
+            maxOutputTokens: 2048,
+            responseMimeType: 'application/json',
+            responseSchema: DATE_SCHEMA,
+          },
+        });
+
+        const response = await model.generateContent(prompt);
+        const rawText = response?.response?.text?.() || '';
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const validCategories = ['romantic', 'food', 'art', 'adventure', 'home'];
+          const budgetNum = [1, 2, 3].includes(Number(parsed.budget))
+            ? Number(parsed.budget)
+            : 2;
+          return {
+            subtitle: String(parsed.subtitle || '').slice(0, 180),
+            category: validCategories.includes(parsed.category) ? parsed.category : 'romantic',
+            budget: budgetNum,
+            setting: parsed.setting === 'in' ? 'in' : 'out',
+            duration: String(parsed.duration || '2 ч').slice(0, 32),
+            description: String(parsed.description || '').slice(0, 800),
+            secretTouch: String(parsed.secretTouch || '').slice(0, 400),
+            source: 'gemini',
+          };
+        }
+      } catch (err) {
+        console.warn(`Gemini (${modelName}) date autofill failed:`, err);
       }
-    } catch {
-      // Fallback cleanly to built-in semantic recommender if AI Logic API is not enabled yet
     }
   }
 
