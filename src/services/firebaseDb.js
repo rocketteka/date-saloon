@@ -244,3 +244,24 @@ export async function getShortTicket(ticketId) {
   if (!snap.exists()) return null;
   return snap.data();
 }
+
+export async function getSentTicketsForCouple(memberUids = []) {
+  if (!isFirebaseConfigured || !db) return [];
+  const validUids = new Set(memberUids.filter(Boolean));
+  try {
+    const counterSnap = await getDoc(doc(db, 'counters', 'tickets'));
+    if (!counterSnap.exists()) return [];
+    const lastNumber = Number(counterSnap.data()?.lastNumber || 0);
+    if (!lastNumber || lastNumber < 1) return [];
+
+    const maxToFetch = Math.min(lastNumber, 50);
+    const ids = Array.from({ length: maxToFetch }, (_, i) => String(i + 1));
+    const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, 'tickets', id))));
+    return snaps
+      .filter((s) => s.exists())
+      .map((s) => ({ id: s.id, ...s.data() }))
+      .filter((t) => validUids.size === 0 || !t.ownerUid || validUids.has(t.ownerUid));
+  } catch {
+    return [];
+  }
+}

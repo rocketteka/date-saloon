@@ -42,6 +42,7 @@ import {
   addDateToFirestore,
   deleteDateFromFirestore,
   ensureGuestAuth,
+  getSentTicketsForCouple,
   getShortTicket,
   getUserProfile,
   joinCoupleByInviteCode,
@@ -112,6 +113,7 @@ export default function App() {
   const [linkedPartnerEmail, setLinkedPartnerEmail] = useState('');
   const [coupleOwnerUid, setCoupleOwnerUid] = useState('');
   const [couplePartnerUid, setCouplePartnerUid] = useState('');
+  const [sentTickets, setSentTickets] = useState([]);
   const [authorFilter, setAuthorFilter] = useState('all'); // all | p1 | p2 | system
 
   const [activeTab, setActiveTab] = useState('swipe'); // swipe | catalog | matches | surprise | tamagotchi
@@ -348,6 +350,19 @@ export default function App() {
     };
   }, [activeCoupleId, isSharedVisit, partnerRole]);
 
+  // Load already-sent invitation tickets from Firestore (`tickets/1..N`) for Visited Dates history
+  useEffect(() => {
+    if (!isFirebaseConfigured || !currentAccount?.uid) return undefined;
+    let active = true;
+    const memberUids = [currentAccount.uid, coupleOwnerUid, couplePartnerUid].filter(Boolean);
+    getSentTicketsForCouple(memberUids).then((list) => {
+      if (active) setSentTickets(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentAccount?.uid, coupleOwnerUid, couplePartnerUid]);
+
   // Persist to localStorage in local fallback mode
   useEffect(() => {
     if (!hydrated || isSharedVisit || isFirebaseConfigured || !currentAccount?.email) return;
@@ -532,8 +547,28 @@ export default function App() {
 
   const baseDates = firebaseCatalogDates || INITIAL_DATES;
   const allDates = useMemo(() => {
+    const ticketByTitle = new Map();
+    sentTickets.forEach((t) => {
+      const key = String(t.title || '').trim().toLowerCase();
+      if (key) ticketByTitle.set(key, t);
+    });
+
     const mergeOverride = (d) => {
-      const merged = dateOverrides[d.id] ? { ...d, ...dateOverrides[d.id] } : d;
+      const override = dateOverrides[d.id];
+      const merged = override ? { ...d, ...override } : { ...d };
+      const titleKey = String(merged.title || '').trim().toLowerCase();
+      const matchedTicket = ticketByTitle.get(titleKey);
+
+      if (matchedTicket) {
+        merged.sentTicket = matchedTicket;
+        if (override?.completed !== false) {
+          merged.completed = true;
+          if (!merged.completedAt && matchedTicket.createdAt?.toDate) {
+            merged.completedAt = matchedTicket.createdAt.toDate().toISOString();
+          }
+        }
+      }
+
       if (merged.isCustom && merged.ownerUid) {
         const isFromPartner2 =
           (couplePartnerUid && merged.ownerUid === couplePartnerUid) ||
@@ -547,7 +582,16 @@ export default function App() {
       return merged;
     };
     return [...customDates.map(mergeOverride), ...baseDates.map(mergeOverride)];
-  }, [customDates, baseDates, dateOverrides, coupleOwnerUid, couplePartnerUid, config.partner1Name, config.partner2Name]);
+  }, [
+    customDates,
+    baseDates,
+    dateOverrides,
+    sentTickets,
+    coupleOwnerUid,
+    couplePartnerUid,
+    config.partner1Name,
+    config.partner2Name,
+  ]);
 
   const markDateCompleted = (dateId) => {
     if (!dateId) return;
@@ -1373,7 +1417,25 @@ export default function App() {
                         <h3>{item.title}</h3>
                         <p className="card-subtitle">{item.subtitle}</p>
                         <p className="card-desc">{item.description}</p>
+                        {item.sentTicket && (
+                          <div className="card-secret-tip" style={{ marginBottom: 12 }}>
+                            <strong>Приглашение #{item.sentTicket.num || item.sentTicket.id}:</strong>{' '}
+                            {[item.sentTicket.when, item.sentTicket.place].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                         <div className="catalog-card-actions">
+                          {item.sentTicket && (
+                            <a
+                              href={`${window.location.origin}${window.location.pathname}#t=${item.sentTicket.num || item.sentTicket.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mini-btn"
+                              style={{ textDecoration: 'none' }}
+                            >
+                              <Ticket size={14} />
+                              Открыть конверт
+                            </a>
+                          )}
                           <button
                             type="button"
                             className="mini-btn"
