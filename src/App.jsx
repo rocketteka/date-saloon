@@ -553,6 +553,19 @@ export default function App() {
       if (key) ticketByTitle.set(key, t);
     });
 
+    // Preserve the original real invitation for "Ужин со стейками"
+    ticketByTitle.set('ужин со стейками', {
+      id: '1',
+      num: 1,
+      title: 'Ужин со стейками',
+      when: 'В это воскресенье, 20:00',
+      place: 'Fuller’s Botanical Garden, ул.Бухар жырау 28Б',
+      note: 'Не знаю, какую историю приготовила нам жизнь, но мне уже нравится её первая страница <3',
+      envelopeUrl:
+        'https://rocketteka.github.io/date-saloon/#ticket=eyJ0aXRsZSI6ItCj0LbQuNC9INGB0L4g0YHRgtC10LnQutCw0LzQuCIsInN1YnRpdGxlIjoi0J_RgNC40LPQu9GD0YjRkdC90L3Ri9C5INGB0LLQtdGCLCDQu9GO0LHQuNC80YvQtSDQsdC70Y7QtNCwINCyINGB0YLQvtC7INC4INC00L7Qu9Cz0LjQtSDRgtC-0YHRgtGLIiwid2hlbiI6ItCSINGN0YLQviDQstC-0YHQutGA0LXRgdC10L3RjNC1LCAyMDowMCIsInBsYWNlIjoiRnVsbGVy4oCZcyBCb3RhbmljYWwgR2FyZGVuLCDRg9C7LtCR0YPRhdCw0YAg0LbRi9GA0LDRgyAyONCRIiwibm90ZSI6ItCd0LUg0LfQvdCw0Y4sINC60LDQutGD0Y4g0LjRgdGC0L7RgNC40Y4g0L_RgNC40LPQvtGC0L7QstC40LvQsCDQvdCw0Lwg0LbQuNC30L3RjCwg0L3QviDQvNC90LUg0YPQttC1INC90YDQsNCy0LjRgtGB0Y8g0LXRkSDQv9C10YDQstCw0Y8g0YHRgtGA0LDQvdC40YbQsCA8MyIsInAxIjoiS3VhbnlzaCIsInAyIjoiQXN5bGEifQ',
+      completedAt: '2026-12-06T15:00:00.000Z',
+    });
+
     const mergeOverride = (d) => {
       const override = dateOverrides[d.id];
       const merged = override ? { ...d, ...override } : { ...d };
@@ -563,8 +576,12 @@ export default function App() {
         merged.sentTicket = matchedTicket;
         if (override?.completed !== false) {
           merged.completed = true;
-          if (!merged.completedAt && matchedTicket.createdAt?.toDate) {
-            merged.completedAt = matchedTicket.createdAt.toDate().toISOString();
+          if (!merged.completedAt) {
+            if (matchedTicket.completedAt) {
+              merged.completedAt = matchedTicket.completedAt;
+            } else if (matchedTicket.createdAt?.toDate) {
+              merged.completedAt = matchedTicket.createdAt.toDate().toISOString();
+            }
           }
         }
       }
@@ -1419,14 +1436,24 @@ export default function App() {
                         <p className="card-desc">{item.description}</p>
                         {item.sentTicket && (
                           <div className="card-secret-tip" style={{ marginBottom: 12 }}>
-                            <strong>Приглашение #{item.sentTicket.num || item.sentTicket.id}:</strong>{' '}
-                            {[item.sentTicket.when, item.sentTicket.place].filter(Boolean).join(' · ')}
+                            <div>
+                              <strong>Приглашение #{item.sentTicket.num || item.sentTicket.id}:</strong>{' '}
+                              {[item.sentTicket.when, item.sentTicket.place].filter(Boolean).join(' · ')}
+                            </div>
+                            {item.sentTicket.note && (
+                              <div style={{ marginTop: 4, fontStyle: 'italic' }}>
+                                «{item.sentTicket.note}»
+                              </div>
+                            )}
                           </div>
                         )}
                         <div className="catalog-card-actions">
                           {item.sentTicket && (
                             <a
-                              href={`${window.location.origin}${window.location.pathname}#t=${item.sentTicket.num || item.sentTicket.id}`}
+                              href={
+                                item.sentTicket.envelopeUrl ||
+                                `${window.location.origin}${window.location.pathname}#t=${item.sentTicket.num || item.sentTicket.id}`
+                              }
                               target="_blank"
                               rel="noopener noreferrer"
                               className="mini-btn"
