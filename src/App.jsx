@@ -677,38 +677,86 @@ export default function App() {
     });
   }, [allDates, categoryFilter, budgetFilter, settingFilter, energyFilter]);
 
+  const savedMatchesMap = dateOverrides._savedMatches || {};
+
   const matches = useMemo(() => {
     const isPositive = (v) => v === 'yes' || v === 'super';
     return allDates
-      .filter((d) => isPositive(votesP1[d.id]) && isPositive(votesP2[d.id]))
-      .map((d) => ({
-        ...d,
-        score:
-          (votesP1[d.id] === 'super' ? 2 : 1) +
-          (votesP2[d.id] === 'super' ? 2 : 1),
-        bothSuper: votesP1[d.id] === 'super' && votesP2[d.id] === 'super',
-        anySuper: votesP1[d.id] === 'super' || votesP2[d.id] === 'super',
-      }))
+      .filter(
+        (d) =>
+          (isPositive(votesP1[d.id]) && isPositive(votesP2[d.id])) ||
+          Boolean(savedMatchesMap[d.id])
+      )
+      .map((d) => {
+        const liveMatch = isPositive(votesP1[d.id]) && isPositive(votesP2[d.id]);
+        const saved = savedMatchesMap[d.id];
+        const bothSuper = liveMatch
+          ? votesP1[d.id] === 'super' && votesP2[d.id] === 'super'
+          : Boolean(saved?.bothSuper);
+        const anySuper = liveMatch
+          ? votesP1[d.id] === 'super' || votesP2[d.id] === 'super'
+          : Boolean(saved?.anySuper);
+        const score = liveMatch
+          ? (votesP1[d.id] === 'super' ? 2 : 1) + (votesP2[d.id] === 'super' ? 2 : 1)
+          : Number(saved?.score || 2);
+        return {
+          ...d,
+          score,
+          bothSuper,
+          anySuper,
+        };
+      })
       .sort((a, b) => {
         if (Boolean(a.completed) !== Boolean(b.completed)) {
           return a.completed ? 1 : -1;
         }
         return b.score - a.score;
       });
-  }, [allDates, votesP1, votesP2]);
+  }, [allDates, votesP1, votesP2, savedMatchesMap]);
+
+  const persistMatchIfNeeded = (dateId, p1Choice, p2Choice) => {
+    const isPos = (v) => v === 'yes' || v === 'super';
+    if (!isPos(p1Choice) || !isPos(p2Choice)) return;
+    const score = (p1Choice === 'super' ? 2 : 1) + (p2Choice === 'super' ? 2 : 1);
+    const nextSaved = {
+      ...(dateOverrides._savedMatches || {}),
+      [dateId]: {
+        score,
+        bothSuper: p1Choice === 'super' && p2Choice === 'super',
+        anySuper: p1Choice === 'super' || p2Choice === 'super',
+        matchedAt: new Date().toISOString(),
+      },
+    };
+    const nextOverrides = { ...dateOverrides, _savedMatches: nextSaved };
+    setDateOverrides(nextOverrides);
+    syncCouplePatch({ dateOverrides: nextOverrides });
+  };
 
   const handleVote = (turn, dateId, choice) => {
     setHistory((prev) => [...prev, { turn, dateId }]);
+    const isPos = (v) => v === 'yes' || v === 'super';
     if (turn === 1) {
       const nextP1 = { ...votesP1, [dateId]: choice };
       setVotesP1(nextP1);
       syncCouplePatch({ votesP1: nextP1 });
+      const p2Choice = votesP2[dateId];
+      if (isPos(choice) && isPos(p2Choice)) {
+        persistMatchIfNeeded(dateId, choice, p2Choice);
+        confetti({
+          particleCount: choice === 'super' || p2Choice === 'super' ? 75 : 42,
+          spread: 70,
+          origin: { y: 0.65 },
+          colors: ['#6b2433', '#c86d5b', '#c99449', '#52735e'],
+        });
+        notify('У вас совпадение! ♥');
+      }
     } else {
       const nextP2 = { ...votesP2, [dateId]: choice };
       setVotesP2(nextP2);
       syncCouplePatch({ votesP2: nextP2 });
       const p1Choice = votesP1[dateId];
-      if ((choice === 'yes' || choice === 'super') && (p1Choice === 'yes' || p1Choice === 'super')) {
+      if (isPos(choice) && isPos(p1Choice)) {
+        persistMatchIfNeeded(dateId, p1Choice, choice);
         confetti({
           particleCount: choice === 'super' || p1Choice === 'super' ? 75 : 42,
           spread: 70,
@@ -767,15 +815,32 @@ export default function App() {
   };
 
   const handleResetSession = () => {
+    // Preserve all current matches permanently before resetting swipe votes
+    const preservedMatches = { ...(dateOverrides._savedMatches || {}) };
+    matches.forEach((m) => {
+      preservedMatches[m.id] = {
+        score: m.score || 2,
+        bothSuper: Boolean(m.bothSuper),
+        anySuper: Boolean(m.anySuper),
+        matchedAt: preservedMatches[m.id]?.matchedAt || new Date().toISOString(),
+      };
+    });
+    const nextOverrides = { ...dateOverrides, _savedMatches: preservedMatches };
+    setDateOverrides(nextOverrides);
     setVotesP1({});
     setVotesP2({});
     setHistory([]);
     setActiveTurn(1);
-    syncCouplePatch({ votesP1: {}, votesP2: {}, activeTurn: 1 });
+    syncCouplePatch({
+      votesP1: {},
+      votesP2: {},
+      activeTurn: 1,
+      dateOverrides: nextOverrides,
+    });
     if (window.location.hash && !isFirebaseConfigured) {
       window.history.replaceState(null, '', window.location.pathname);
     }
-    notify('Голоса сброшены — можно выбирать заново!');
+    notify('Голоса сброшены — все прежние совпадения сохранены ♥');
   };
 
   const toggleQuickLike = (dateId) => {

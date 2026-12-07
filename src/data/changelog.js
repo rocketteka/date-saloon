@@ -1,7 +1,16 @@
-export const APP_VERSION = 'v1.11.1';
+export const APP_VERSION = 'v1.11.2';
 export const APP_BUILD_DATE = '08.12.2026';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.11.2',
+    date: '8 декабря 2026',
+    title: 'Вечное сохранение совпадений при сбросе свайпов',
+    items: [
+      'Все совпадения теперь сохраняются в базе Firestore навсегда и не пропадают при нажатии «Начать заново» / «Сбросить голоса».',
+      'К карточке «Ужин со стейками» в «Уже сходили» привязано оригинальное приглашение (Fuller’s Botanical Garden).',
+    ],
+  },
   {
     version: 'v1.11.1',
     date: '8 декабря 2026',
