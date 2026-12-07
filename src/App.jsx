@@ -815,8 +815,11 @@ export default function App() {
   };
 
   const handleResetSession = () => {
-    // Preserve all current matches permanently before resetting swipe votes
+    // Preserve all current matches permanently in BOTH _savedMatches AND votesP1/votesP2
     const preservedMatches = { ...(dateOverrides._savedMatches || {}) };
+    const keptP1 = {};
+    const keptP2 = {};
+
     matches.forEach((m) => {
       preservedMatches[m.id] = {
         score: m.score || 2,
@@ -824,23 +827,26 @@ export default function App() {
         anySuper: Boolean(m.anySuper),
         matchedAt: preservedMatches[m.id]?.matchedAt || new Date().toISOString(),
       };
+      keptP1[m.id] = votesP1[m.id] || (m.bothSuper ? 'super' : 'yes');
+      keptP2[m.id] = votesP2[m.id] || (m.bothSuper ? 'super' : 'yes');
     });
+
     const nextOverrides = { ...dateOverrides, _savedMatches: preservedMatches };
     setDateOverrides(nextOverrides);
-    setVotesP1({});
-    setVotesP2({});
+    setVotesP1(keptP1);
+    setVotesP2(keptP2);
     setHistory([]);
     setActiveTurn(1);
     syncCouplePatch({
-      votesP1: {},
-      votesP2: {},
+      votesP1: keptP1,
+      votesP2: keptP2,
       activeTurn: 1,
       dateOverrides: nextOverrides,
     });
     if (window.location.hash && !isFirebaseConfigured) {
       window.history.replaceState(null, '', window.location.pathname);
     }
-    notify('Голоса сброшены — все прежние совпадения сохранены ♥');
+    notify('Несовпавшие карточки сброшены — все ваши совпадения сохранены ♥');
   };
 
   const toggleQuickLike = (dateId) => {
