@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, ImagePlus, Link2, LogOut, Mail, Send, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
+import { Check, Copy, Download, ImagePlus, Link2, LogOut, Mail, Send, Sparkles, Upload, UserPlus, Wand2, X } from 'lucide-react';
 import { CATEGORIES } from '../data/dates';
 import { suggestDateDetailsWithAI } from '../services/aiDateHelper';
 import { compressImageFile, extractYouTubeId, getYouTubeThumbnail, isInstagramUrl } from '../utils/mediaLinks';
@@ -785,7 +785,21 @@ export function QuickQuizModal({ onApply, onClose }) {
   );
 }
 
-export function ChangelogModal({ version, buildDate, entries, onClose }) {
+export function ChangelogModal({
+  version,
+  buildDate,
+  entries,
+  onDownloadBackup,
+  onRestoreBackup,
+  onClose,
+}) {
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !onRestoreBackup) return;
+    onRestoreBackup(file);
+    e.target.value = '';
+  };
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal-card changelog-modal" onClick={(e) => e.stopPropagation()}>
@@ -817,6 +831,52 @@ export function ChangelogModal({ version, buildDate, entries, onClose }) {
             </div>
           ))}
         </div>
+
+        {(onDownloadBackup || onRestoreBackup) && (
+          <div
+            style={{
+              marginTop: 18,
+              paddingTop: 16,
+              borderTop: '1px solid var(--border-hairline)',
+              display: 'flex',
+              gap: 10,
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+            }}
+          >
+            {onDownloadBackup && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ flex: 1, justifyContent: 'center', fontSize: 13 }}
+                onClick={onDownloadBackup}
+              >
+                <Download size={15} />
+                Скачать резервную копию
+              </button>
+            )}
+            {onRestoreBackup && (
+              <label
+                className="btn-primary"
+                style={{
+                  flex: 1,
+                  justifyContent: 'center',
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
+              >
+                <Upload size={15} />
+                Восстановить из копии
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleFileChange}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

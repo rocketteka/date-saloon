@@ -908,6 +908,73 @@ export default function App() {
     settingFilter !== 'any' ||
     energyFilter !== 'any';
 
+  const handleDownloadBackup = () => {
+    const payload = {
+      app: 'Asyla',
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      config,
+      votesP1,
+      votesP2,
+      dateOverrides,
+      tamagotchi,
+      customDates,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `asyla-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Резервная копия скачана (.json) ♥');
+  };
+
+  const handleRestoreBackup = async (file) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || parsed.app !== 'Asyla') {
+        notify('Это не файл резервной копии Asyla.');
+        return;
+      }
+      const patch = {};
+      if (parsed.config && typeof parsed.config === 'object') {
+        const nextCfg = { ...DEFAULT_CONFIG, ...parsed.config };
+        setConfig(nextCfg);
+        patch.config = nextCfg;
+      }
+      if (parsed.votesP1 && typeof parsed.votesP1 === 'object') {
+        setVotesP1(parsed.votesP1);
+        patch.votesP1 = parsed.votesP1;
+      }
+      if (parsed.votesP2 && typeof parsed.votesP2 === 'object') {
+        setVotesP2(parsed.votesP2);
+        patch.votesP2 = parsed.votesP2;
+      }
+      if (parsed.dateOverrides && typeof parsed.dateOverrides === 'object') {
+        setDateOverrides(parsed.dateOverrides);
+        patch.dateOverrides = parsed.dateOverrides;
+      }
+      if (parsed.tamagotchi && typeof parsed.tamagotchi === 'object') {
+        setTamagotchi(parsed.tamagotchi);
+        patch.tamagotchi = parsed.tamagotchi;
+      }
+      if (Array.isArray(parsed.customDates) && !isFirebaseConfigured) {
+        setCustomDates(parsed.customDates);
+      }
+      if (Object.keys(patch).length > 0) {
+        syncCouplePatch(patch);
+      }
+      setShowChangelog(false);
+      notify('Данные успешно восстановлены из резервной копии ♥');
+    } catch {
+      notify('Не удалось прочитать файл резервной копии.');
+    }
+  };
+
   if (shortTicketLoading) {
     return (
       <div className="env-page">
@@ -962,6 +1029,8 @@ export default function App() {
           version={APP_VERSION}
           buildDate={APP_BUILD_DATE}
           entries={CHANGELOG_ENTRIES}
+          onDownloadBackup={handleDownloadBackup}
+          onRestoreBackup={handleRestoreBackup}
           onClose={() => setShowChangelog(false)}
         />
       )}
@@ -1812,6 +1881,8 @@ export default function App() {
           version={APP_VERSION}
           buildDate={APP_BUILD_DATE}
           entries={CHANGELOG_ENTRIES}
+          onDownloadBackup={handleDownloadBackup}
+          onRestoreBackup={handleRestoreBackup}
           onClose={() => setShowChangelog(false)}
         />
       )}
