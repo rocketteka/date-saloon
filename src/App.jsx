@@ -678,56 +678,103 @@ export default function App() {
   }, [allDates, categoryFilter, budgetFilter, settingFilter, energyFilter]);
 
   const savedMatchesMap = dateOverrides._savedMatches || {};
+  const matchHistoryList = Array.isArray(dateOverrides._matchHistory)
+    ? dateOverrides._matchHistory
+    : [];
 
   const matches = useMemo(() => {
     const isPositive = (v) => v === 'yes' || v === 'super';
-    return allDates
-      .filter(
-        (d) =>
-          (isPositive(votesP1[d.id]) && isPositive(votesP2[d.id])) ||
-          Boolean(savedMatchesMap[d.id])
-      )
-      .map((d) => {
-        const liveMatch = isPositive(votesP1[d.id]) && isPositive(votesP2[d.id]);
-        const saved = savedMatchesMap[d.id];
-        const bothSuper = liveMatch
-          ? votesP1[d.id] === 'super' && votesP2[d.id] === 'super'
-          : Boolean(saved?.bothSuper);
-        const anySuper = liveMatch
-          ? votesP1[d.id] === 'super' || votesP2[d.id] === 'super'
-          : Boolean(saved?.anySuper);
-        const score = liveMatch
-          ? (votesP1[d.id] === 'super' ? 2 : 1) + (votesP2[d.id] === 'super' ? 2 : 1)
-          : Number(saved?.score || 2);
+    const dateById = new Map(allDates.map((d) => [d.id, d]));
+
+    // Build append-only list from _matchHistory (preserves every match with its own matchId & date)
+    const historyCards = matchHistoryList
+      .map((entry) => {
+        const card = dateById.get(entry.dateId);
+        if (!card) return null;
         return {
-          ...d,
-          score,
-          bothSuper,
-          anySuper,
+          ...card,
+          matchKey: `m_${entry.matchId}_${entry.dateId}`,
+          matchId: entry.matchId,
+          matchedAt: entry.matchedAt || '',
+          score: Number(entry.score || 2),
+          bothSuper: Boolean(entry.bothSuper),
+          anySuper: Boolean(entry.anySuper),
         };
       })
-      .sort((a, b) => {
-        if (Boolean(a.completed) !== Boolean(b.completed)) {
-          return a.completed ? 1 : -1;
-        }
-        return b.score - a.score;
+      .filter(Boolean);
+
+    const inHistoryDateIds = new Set(matchHistoryList.map((e) => e.dateId));
+
+    // Include any live/legacy matches not yet in _matchHistory
+    const extraCards = allDates
+      .filter(
+        (d) =>
+          !inHistoryDateIds.has(d.id) &&
+          ((isPositive(votesP1[d.id]) && isPositive(votesP2[d.id])) ||
+            Boolean(savedMatchesMap[d.id]))
+      )
+      .map((d, idx) => {
+        const liveMatch = isPositive(votesP1[d.id]) && isPositive(votesP2[d.id]);
+        const saved = savedMatchesMap[d.id];
+        return {
+          ...d,
+          matchKey: `legacy_${d.id}`,
+          matchId: matchHistoryList.length + idx + 1,
+          matchedAt: saved?.matchedAt || '',
+          score: liveMatch
+            ? (votesP1[d.id] === 'super' ? 2 : 1) + (votesP2[d.id] === 'super' ? 2 : 1)
+            : Number(saved?.score || 2),
+          bothSuper: liveMatch
+            ? votesP1[d.id] === 'super' && votesP2[d.id] === 'super'
+            : Boolean(saved?.bothSuper),
+          anySuper: liveMatch
+            ? votesP1[d.id] === 'super' || votesP2[d.id] === 'super'
+            : Boolean(saved?.anySuper),
+        };
       });
-  }, [allDates, votesP1, votesP2, savedMatchesMap]);
+
+    return [...historyCards, ...extraCards].sort((a, b) => {
+      if (Boolean(a.completed) !== Boolean(b.completed)) {
+        return a.completed ? 1 : -1;
+      }
+      return (b.matchId || 0) - (a.matchId || 0);
+    });
+  }, [allDates, votesP1, votesP2, savedMatchesMap, matchHistoryList]);
 
   const persistMatchIfNeeded = (dateId, p1Choice, p2Choice) => {
     const isPos = (v) => v === 'yes' || v === 'super';
     if (!isPos(p1Choice) || !isPos(p2Choice)) return;
     const score = (p1Choice === 'super' ? 2 : 1) + (p2Choice === 'super' ? 2 : 1);
+    const nowIso = new Date().toISOString();
+
+    const currentHistory = Array.isArray(dateOverrides._matchHistory)
+      ? dateOverrides._matchHistory
+      : [];
+    const maxId = currentHistory.reduce((acc, e) => Math.max(acc, Number(e.matchId || 0)), 0);
+    const nextEntry = {
+      matchId: maxId + 1,
+      dateId,
+      score,
+      bothSuper: p1Choice === 'super' && p2Choice === 'super',
+      anySuper: p1Choice === 'super' || p2Choice === 'super',
+      matchedAt: nowIso,
+    };
+
+    const nextHistory = [...currentHistory, nextEntry];
     const nextSaved = {
       ...(dateOverrides._savedMatches || {}),
       [dateId]: {
         score,
-        bothSuper: p1Choice === 'super' && p2Choice === 'super',
-        anySuper: p1Choice === 'super' || p2Choice === 'super',
-        matchedAt: new Date().toISOString(),
+        bothSuper: nextEntry.bothSuper,
+        anySuper: nextEntry.anySuper,
+        matchedAt: nowIso,
       },
     };
-    const nextOverrides = { ...dateOverrides, _savedMatches: nextSaved };
+    const nextOverrides = {
+      ...dateOverrides,
+      _savedMatches: nextSaved,
+      _matchHistory: nextHistory,
+    };
     setDateOverrides(nextOverrides);
     syncCouplePatch({ dateOverrides: nextOverrides });
   };
@@ -815,38 +862,20 @@ export default function App() {
   };
 
   const handleResetSession = () => {
-    // Preserve all current matches permanently in BOTH _savedMatches AND votesP1/votesP2
-    const preservedMatches = { ...(dateOverrides._savedMatches || {}) };
-    const keptP1 = {};
-    const keptP2 = {};
-
-    matches.forEach((m) => {
-      preservedMatches[m.id] = {
-        score: m.score || 2,
-        bothSuper: Boolean(m.bothSuper),
-        anySuper: Boolean(m.anySuper),
-        matchedAt: preservedMatches[m.id]?.matchedAt || new Date().toISOString(),
-      };
-      keptP1[m.id] = votesP1[m.id] || (m.bothSuper ? 'super' : 'yes');
-      keptP2[m.id] = votesP2[m.id] || (m.bothSuper ? 'super' : 'yes');
-    });
-
-    const nextOverrides = { ...dateOverrides, _savedMatches: preservedMatches };
-    setDateOverrides(nextOverrides);
-    setVotesP1(keptP1);
-    setVotesP2(keptP2);
+    // Never overwrite _matchHistory — only clear current swipe votes so new matches continue by ID (#1, #2, #3...)
+    setVotesP1({});
+    setVotesP2({});
     setHistory([]);
     setActiveTurn(1);
     syncCouplePatch({
-      votesP1: keptP1,
-      votesP2: keptP2,
+      votesP1: {},
+      votesP2: {},
       activeTurn: 1,
-      dateOverrides: nextOverrides,
     });
     if (window.location.hash && !isFirebaseConfigured) {
       window.history.replaceState(null, '', window.location.pathname);
     }
-    notify('Несовпавшие карточки сброшены — все ваши совпадения сохранены ♥');
+    notify('Свайпы сброшены — прежние совпадения сохранены, новые продолжат список по ID ♥');
   };
 
   const toggleQuickLike = (dateId) => {
@@ -1372,10 +1401,19 @@ export default function App() {
               </div>
             ) : (
               <div className="catalog-grid">
-                {matches.map((item) => (
+                {matches.map((item) => {
+                  const matchDateLabel = item.matchedAt
+                    ? new Date(item.matchedAt).toLocaleDateString('ru-RU', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '';
+                  return (
                   <article
                     className={`catalog-card ${item.completed ? 'is-completed' : ''}`}
-                    key={item.id}
+                    key={item.matchKey || item.id}
                   >
                     <DateArtwork
                       theme={item.artTheme}
@@ -1384,6 +1422,9 @@ export default function App() {
                     />
                     <div className="catalog-card-body">
                       <div className="card-meta-row">
+                        <span className="meta-pill accent">
+                          #{item.matchId}{matchDateLabel ? ` · ${matchDateLabel}` : ''}
+                        </span>
                         <span className={`match-badge ${item.anySuper ? 'super' : ''}`}>
                           {item.bothSuper ? (
                             <>
@@ -1421,7 +1462,8 @@ export default function App() {
                       </div>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
