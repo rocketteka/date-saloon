@@ -83,39 +83,42 @@ export async function generateTamagotchiFromPrompt(promptText) {
   if (!clean) return null;
 
   if (isFirebaseConfigured && app) {
-    try {
-      const ai = getAI(app, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, {
-        model: 'gemini-2.5-flash',
-        generationConfig: {
-          temperature: 0.8,
-          maxOutputTokens: 256,
-          responseMimeType: 'application/json',
-          responseSchema: PET_SCHEMA,
-        },
-      });
+    const ai = getAI(app, { backend: new GoogleAIBackend() });
+    const prompt = `Создай милого персонажа-тамагочи для влюблённой пары по описанию пользователя: "${clean}".
+Выбери наиболее подходящий вид (species: ${VALID_SPECIES.join(', ')}), пастельные/уютные HEX-цвета (bodyColor, accentColor), аксессуар (accessory: ${VALID_ACCESSORIES.join(', ')}), короткое имя и вайб на русском.`;
 
-      const prompt = `Создай милого персонажа-тамагочи для влюблённой пары по описанию пользователя: "${clean}".
-Выбери наиболее подходящий вид (species), пастельные/уютные HEX-цвета (bodyColor, accentColor), аксессуар (accessory), короткое имя и вайб на русском.`;
+    for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+      try {
+        const model = getGenerativeModel(ai, {
+          model: modelName,
+          generationConfig: {
+            temperature: 0.85,
+            maxOutputTokens: 2048,
+            responseMimeType: 'application/json',
+            responseSchema: PET_SCHEMA,
+          },
+        });
 
-      const res = await model.generateContent(prompt);
-      const text = res?.response?.text?.();
-      if (text) {
-        const parsed = JSON.parse(text);
-        const isHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v.trim());
-        return {
-          species: VALID_SPECIES.includes(parsed.species) ? parsed.species : 'cat',
-          name: String(parsed.name || 'Моти').slice(0, 24),
-          bodyColor: isHex(parsed.bodyColor) ? parsed.bodyColor : '#FFF6F9',
-          accentColor: isHex(parsed.accentColor) ? parsed.accentColor : '#F48FB1',
-          accessory: VALID_ACCESSORIES.includes(parsed.accessory) ? parsed.accessory : 'none',
-          prompt: clean,
-          vibe: String(parsed.vibe || 'Твой личный тамагочи').slice(0, 80),
-          source: 'gemini',
-        };
+        const res = await model.generateContent(prompt);
+        const rawText = res?.response?.text?.() || '';
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const isHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v.trim());
+          return {
+            species: VALID_SPECIES.includes(parsed.species) ? parsed.species : 'cat',
+            name: String(parsed.name || 'Моти').slice(0, 24),
+            bodyColor: isHex(parsed.bodyColor) ? parsed.bodyColor : '#FFF6F9',
+            accentColor: isHex(parsed.accentColor) ? parsed.accentColor : '#F48FB1',
+            accessory: VALID_ACCESSORIES.includes(parsed.accessory) ? parsed.accessory : 'none',
+            prompt: clean,
+            vibe: String(parsed.vibe || 'Твой личный тамагочи').slice(0, 80),
+            source: 'gemini',
+          };
+        }
+      } catch (err) {
+        console.warn(`Gemini (${modelName}) tamagotchi generation failed:`, err);
       }
-    } catch {
-      // Fallback to local semantic prompt parser
     }
   }
 
