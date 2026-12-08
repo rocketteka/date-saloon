@@ -45,6 +45,7 @@ import {
   getSentTicketsForCouple,
   getShortTicket,
   getUserProfile,
+  restoreCustomDatesToFirestore,
   joinCoupleByInviteCode,
   logoutFirebase,
   saveCoupleSession,
@@ -909,6 +910,12 @@ export default function App() {
     energyFilter !== 'any';
 
   const handleDownloadBackup = () => {
+    const stripDerived = ({ addedByRole, addedByName, sentTicket, completed, completedAt, ...rest }) => {
+      const out = { ...rest };
+      if (out.createdAt?.toDate) out.createdAt = out.createdAt.toDate().toISOString();
+      if (out.updatedAt?.toDate) out.updatedAt = out.updatedAt.toDate().toISOString();
+      return out;
+    };
     const payload = {
       app: 'Asyla',
       version: APP_VERSION,
@@ -918,7 +925,7 @@ export default function App() {
       votesP2,
       dateOverrides,
       tamagotchi,
-      customDates,
+      customDates: customDates.map(stripDerived),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -940,6 +947,14 @@ export default function App() {
         notify('Это не файл резервной копии Asyla.');
         return;
       }
+      const backupDates = Array.isArray(parsed.customDates) ? parsed.customDates : [];
+      const ok = window.confirm(
+        `Восстановить данные из копии от ${parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString('ru-RU') : 'неизвестной даты'}?\n\n` +
+          `Карточек свиданий в копии: ${backupDates.length}.\n` +
+          'Голоса, совпадения, фильмы, Wish list и Тамагочи будут заменены данными из файла. Текущие карточки не удаляются.'
+      );
+      if (!ok) return;
+
       const patch = {};
       if (parsed.config && typeof parsed.config === 'object') {
         const nextCfg = { ...DEFAULT_CONFIG, ...parsed.config };
@@ -962,14 +977,32 @@ export default function App() {
         setTamagotchi(parsed.tamagotchi);
         patch.tamagotchi = parsed.tamagotchi;
       }
-      if (Array.isArray(parsed.customDates) && !isFirebaseConfigured) {
-        setCustomDates(parsed.customDates);
+      if (backupDates.length > 0) {
+        if (isFirebaseConfigured && currentAccount?.uid) {
+          const existingIds = customDates.map((d) => d.id);
+          const res = await restoreCustomDatesToFirestore(
+            backupDates,
+            currentAccount.uid,
+            activeCoupleId,
+            existingIds
+          );
+          notify(
+            `Карточки: восстановлено ${res.created}, обновлено ${res.updated}` +
+              (res.failed ? `, ошибок ${res.failed}` : '')
+          );
+        } else {
+          setCustomDates((prev) => {
+            const map = new Map(prev.map((d) => [d.id, d]));
+            backupDates.forEach((d) => d?.id && map.set(d.id, { ...map.get(d.id), ...d }));
+            return Array.from(map.values());
+          });
+        }
       }
       if (Object.keys(patch).length > 0) {
         syncCouplePatch(patch);
       }
       setShowChangelog(false);
-      notify('Данные успешно восстановлены из резервной копии ♥');
+      setTimeout(() => notify('Данные успешно восстановлены из резервной копии ♥'), 2500);
     } catch {
       notify('Не удалось прочитать файл резервной копии.');
     }

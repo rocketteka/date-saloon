@@ -265,3 +265,62 @@ export async function getSentTicketsForCouple(memberUids = []) {
     return [];
   }
 }
+
+const CUSTOM_DATE_FIELDS = [
+  'id', 'title', 'subtitle', 'category', 'budget', 'duration', 'setting',
+  'energy', 'bestTime', 'dressCode', 'description', 'secretTouch',
+  'imageUrl', 'sourceUrl', 'artTheme',
+];
+
+function sanitizeCustomDate(d) {
+  const clean = {};
+  CUSTOM_DATE_FIELDS.forEach((k) => {
+    if (d[k] !== undefined && d[k] !== null) clean[k] = d[k];
+  });
+  clean.budget = [1, 2, 3].includes(Number(clean.budget)) ? Number(clean.budget) : 2;
+  clean.title = String(clean.title || 'Своя идея').slice(0, 150);
+  clean.subtitle = String(clean.subtitle || 'Ваша особенная идея для двоих').slice(0, 200);
+  clean.duration = String(clean.duration || 'Вечер').slice(0, 40);
+  clean.bestTime = String(clean.bestTime || 'Любое удобное время').slice(0, 100);
+  clean.dressCode = String(clean.dressCode || 'На ваш вкус').slice(0, 120);
+  clean.description = String(clean.description || 'Своя авторская идея свидания.').slice(0, 1000);
+  clean.artTheme = String(clean.artTheme || 'romantic').slice(0, 50);
+  if (!['romantic', 'food', 'art', 'adventure', 'home'].includes(clean.category)) clean.category = 'romantic';
+  if (!['in', 'out'].includes(clean.setting)) clean.setting = 'out';
+  if (!['chill', 'active'].includes(clean.energy)) clean.energy = 'chill';
+  return clean;
+}
+
+// Restores custom date cards from a backup: updates existing docs, recreates missing ones.
+export async function restoreCustomDatesToFirestore(dates, ownerUid, coupleId, existingIds = []) {
+  if (!db || !Array.isArray(dates)) return { created: 0, updated: 0, failed: 0 };
+  const existing = new Set(existingIds);
+  let created = 0;
+  let updated = 0;
+  let failed = 0;
+
+  for (const raw of dates) {
+    if (!raw?.id || raw.isSystem) continue;
+    const clean = sanitizeCustomDate(raw);
+    try {
+      if (existing.has(clean.id)) {
+        const { id, ...rest } = clean;
+        await setDoc(doc(db, 'dates', id), { ...rest, updatedAt: serverTimestamp() }, { merge: true });
+        updated += 1;
+      } else {
+        await setDoc(doc(db, 'dates', clean.id), {
+          ...clean,
+          isCustom: true,
+          isSystem: false,
+          ownerUid,
+          coupleId: coupleId || null,
+          createdAt: serverTimestamp(),
+        });
+        created += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return { created, updated, failed };
+}
